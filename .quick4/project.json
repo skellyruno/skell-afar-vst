@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "repository": "skellyruno/skell-afar-vst",
+  "quick4_commit": "e805e0724ac71ddf58d048eaf4817a8f5660dc99",
+  "inspected_commit": "032f17cc3da8673ad766552ec16ceb4c1810ca2c",
+  "inspected_cmake_blob": "9123033e024548fdee3729e81e35503e5f8eceaf",
+  "mode": "custom-renderer",
+  "profile": null,
+  "target": "SkellAfarTourScreenshots",
+  "option": "SKELL_AFAR_TOUR_SCREENSHOTS",
+  "juce_tag": "8.0.12",
+  "verification": "verified baseline selection; corrected integration exact-revision capture pending"
+}

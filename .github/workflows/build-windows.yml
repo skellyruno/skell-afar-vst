@@ -19,7 +19,7 @@ jobs:
           python -m pip install pillow==12.3.0 numpy==2.3.5
           python tools/generate_assets.py
       - name: Configure (JUCE 8.0.12, pinned SkellCore)
-        run: cmake -S . -B build -A x64
+        run: cmake -S . -B build -A x64 -DSKELL_AFAR_CUBIC_PROPAGATION=${{ github.event_name == 'pull_request' && github.head_ref == 'feature/spatial-cubic-propagation-r8' && 'ON' || 'OFF' }}
       - name: Compile Release VST3
         run: cmake --build build --config Release --parallel 2
       - name: Run physics and DSP regression tests
@@ -41,6 +41,8 @@ jobs:
             format = 'VST3'
             platform = 'Windows x86_64'
             release_status = 'preview-only; not a commercial release'
+            spatial_mode = '${{ github.event_name == 'pull_request' && github.head_ref == 'feature/spatial-cubic-propagation-r8' && 'experimental-cubic' || 'legacy-linear' }}'
+            source_head = '${{ github.event.pull_request.head.sha || github.sha }}'
             source_commit = $env:GITHUB_SHA
             source_ref = $env:GITHUB_REF
             workflow_run_id = $env:GITHUB_RUN_ID
@@ -88,7 +90,7 @@ jobs:
           pluginval-version: v2.0.0-beta3
       - uses: actions/upload-artifact@v6
         with:
-          name: Skell-Afar-Windows-VST3-Preview
+          name: ${{ github.event_name == 'pull_request' && github.head_ref == 'feature/spatial-cubic-propagation-r8' && 'Skell-Afar-v060-ExperimentalCubic-Windows-VST3-Preview' || 'Skell-Afar-Windows-VST3-Preview' }}
           path: dist/
           if-no-files-found: error
           retention-days: 30

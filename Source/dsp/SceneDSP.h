@@ -3,6 +3,9 @@
 #include "RoomCharacter.h"
 #include "BandFDN.h"
 #include "ThroatTexture.h"
+#if defined(SKELL_AFAR_WITH_CUBIC_PROPAGATION)
+#include "shared/SkellNative/CubicRingTap.h"
+#endif
 #include <SkellCore/Core.h>
 #include <array>
 #include <vector>
@@ -36,6 +39,9 @@ public:
     void push(float v) noexcept { data[write] = sanitize(v); }
     float tap(float delaySamples) const noexcept {
         if (data.empty()) return 0.f;
+#if defined(SKELL_AFAR_WITH_CUBIC_PROPAGATION)
+        return skellnative::spatial::cubicRingTap(data.data(), data.size(), write, delaySamples);
+#else
         // Split the delay before addressing the ring: subtracting it from a large
         // floating-point write cursor quantizes even short fractional taps.
         const float delay = std::clamp(std::isfinite(delaySamples) ? delaySamples : 0.f,
@@ -45,6 +51,7 @@ public:
         const auto i = write >= whole ? write - whole : data.size() - (whole - write);
         const auto j = i == 0 ? data.size() - 1 : i - 1;
         return data[i] * (1.f-frac) + data[j]*frac;
+#endif
     }
     void advance() noexcept { if (++write == data.size()) write=0; }
 private:

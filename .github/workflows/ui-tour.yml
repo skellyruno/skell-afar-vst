@@ -33,7 +33,7 @@ jobs:
           python -m pip install pillow==12.3.0 numpy==2.3.5
           python tools/generate_assets.py
       - name: Configure real editor
-        run: cmake -S . -B build-tour -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKELL_AFAR_TOUR_SCREENSHOTS=ON
+        run: cmake -S . -B build-tour -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKELL_AFAR_TOUR_SCREENSHOTS=ON -DSKELL_AFAR_CUBIC_PROPAGATION=${{ github.event_name == 'pull_request' && github.head_ref == 'feature/spatial-cubic-propagation-r8' && 'ON' || 'OFF' }}
       - name: Build real editor renderer
         run: cmake --build build-tour --target SkellAfarTourScreenshots --parallel 2
       - name: Verify tutorial at three real window sizes
