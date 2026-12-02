@@ -1,6 +1,9 @@
 #pragma once
 #include "SceneModel.h"
 #include "ThroatTexture.h"
+#if defined(SKELL_AFAR_WITH_CUBIC_PROPAGATION)
+#include "shared/SkellNative/CubicRingTap.h"
+#endif
 #include <SkellCore/Core.h>
 #include <array>
 #include <vector>
@@ -19,6 +22,9 @@ public:
     void push(float v) noexcept { data[write] = sanitize(v); }
     float tap(float delaySamples) const noexcept {
         if (data.empty()) return 0.f;
+#if defined(SKELL_AFAR_WITH_CUBIC_PROPAGATION)
+        return skellnative::spatial::cubicRingTap(data.data(), data.size(), write, delaySamples);
+#else
         const float n = static_cast<float>(data.size());
         float p = static_cast<float>(write) - std::clamp(delaySamples, 0.f, n - 3.f);
         if (p < 0.f) p += n;
@@ -26,6 +32,7 @@ public:
         const auto j = i+1 == data.size() ? 0 : i+1;
         const float frac = p - static_cast<float>(i);
         return data[i] * (1.f-frac) + data[j]*frac;
+#endif
     }
     void advance() noexcept { if (++write == data.size()) write=0; }
 private:
