@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "ui/SimpleMode.h"
+#include "ui/GraveyardEmblem.h"
 #include <SkellCore/UI.h>
 #include "ui/DetailPanel.h"
 #include <BinaryData.h>
@@ -82,6 +83,7 @@ public:
         look=std::make_unique<afar::ui::AfarLookAndFeel>();
         setLookAndFeel(look.get());
         bg=juce::ImageFileFormat::loadFrom(BinaryData::bg_panel_png,static_cast<std::size_t>(BinaryData::bg_panel_pngSize));
+        addAndMakeVisible(graveyardEmblem);
         addAndMakeVisible(browser);
         browser.onSelect=[this](int id){setParam(processor,"space",static_cast<float>(id));};
         browser.setSelectedSpace(static_cast<int>(processor.parameters.getRawParameterValue("space")->load()));
@@ -251,7 +253,6 @@ public:
             g.setColour(Theme::lineSoft);g.drawVerticalLine(238,12.f,43.f);
             g.drawVerticalLine(701,12.f,43.f);g.drawVerticalLine(1009,12.f,43.f);
         }
-        drawAfarEmblem(g,{14.f,6.f,44.f,44.f});
         const auto brandFont=titleFont(24.f);g.setFont(brandFont);
         const float split=juce::GlyphArrangement::getStringWidth(brandFont,"SKELL");
         g.setColour(juce::Colours::white);g.drawSingleLineText("SKELL",64,28);
@@ -337,6 +338,7 @@ public:
         }
     }
     void resized() override {
+        graveyardEmblem.setBounds(10,4,48,48);
         settings.setBounds(966,12,34,32);
         modeSwitch.setBounds(250,15,90,26);
         prevPreset.setBounds(353,12,29,32);
@@ -379,6 +381,8 @@ public:
     }
 private:
     void timerCallback() override {
+        if (isShowing()) graveyardEmblem.tick(juce::Time::getMillisecondCounterHiRes()*.001);
+        else graveyardEmblem.suspend();
         browser.setSelectedSpace(static_cast<int>(processor.parameters.getRawParameterValue("space")->load()));
         strip.setSelectedSpace(static_cast<int>(processor.parameters.getRawParameterValue("space")->load()));
         const auto& pv=processor.parameters;
@@ -552,6 +556,7 @@ private:
     std::function<void()> onShowTour;
     std::unique_ptr<afar::ui::AfarLookAndFeel> look;
     juce::Image bg;
+    afar::ui::GraveyardEmblem graveyardEmblem;
     afar::ui::SpaceBrowser browser;
     afar::ui::SceneView sceneView;
     afar::ui::ScenePad scenePad;

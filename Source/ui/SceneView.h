@@ -158,7 +158,8 @@ private:
         if(auto* p=processor.parameters.getParameter("angle"))
             p->setValueNotifyingHost(p->convertTo0to1(std::clamp(std::abs(rel),0.f,1.f)*180.f));
     }
-    // Walking skeleton, feet at footY, ~100 units tall at s = 1. Bones are tapered shafts with joint heads, lit from the
+public:
+    // Shared stage/miniature renderer. Walking skeleton, feet at footY, ~100 units tall at s = 1. Bones are tapered shafts with joint heads, lit from the
     // upper left; the skull has modelled sockets that glow with the output level and a mandible that drops with the voice.
     static void drawSkeleton(juce::Graphics& g,float cx,float footY,float s,float turn,float phase,float walk,
                              float effort,float level,float breath) {
@@ -275,6 +276,7 @@ private:
             g.setColour(shade.withAlpha(.46f));g.strokePath(seam,juce::PathStrokeType(std::max(.45f,.55f*k)));
         }
     }
+private:
     void ensureBackdrop(int scene,float pixelScale) {
         const auto a=artArea();
         const float ps=std::max(1.f,std::round(pixelScale*4.f)/4.f);

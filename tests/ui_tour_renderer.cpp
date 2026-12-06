@@ -2,7 +2,48 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include <SkellCore/HeadlessUIRenderer.h>
+#include "../Source/ui/GraveyardEmblem.h"
 #include <cstdio>
+
+// Inspect the actual emblem child of the real editor, not a second renderer.
+static afar::ui::GraveyardEmblem* findEmblem(juce::Component& c) {
+    if(auto* e=dynamic_cast<afar::ui::GraveyardEmblem*>(&c))return e;
+    for(int i=0;i<c.getNumChildComponents();++i)
+        if(auto* e=findEmblem(*c.getChildComponent(i)))return e;
+    return nullptr;
+}
+static bool captureEmblem(SkellAfarAudioProcessorEditor& editor,SkellAfarAudioProcessor& processor,const juce::File& path) {
+    using E=afar::ui::GraveyardEmblem;
+    auto* e=findEmblem(editor);if(!e)return false;
+    if(path.createDirectory().failed())return false;
+    editor.setSize(1100,700);
+    const auto before=processor.parameters.copyState();
+    const auto near=E::poseAt(0.),far=E::poseAt(4.5),loop=E::poseAt(E::loopSeconds);
+    if(near.depth!=0.f||far.depth!=1.f||loop.depth!=near.depth||loop.turn!=near.turn||E::poseAt(2.).turn<3.f||E::poseAt(7.).turn!=0.f)return false;
+    juce::Image first,last;
+    for(int i=0;i<=90;++i) {
+        e->setElapsedSeconds(i*.1);
+        auto img=e->createComponentSnapshot(e->getLocalBounds(),true,3.f);
+        if(i==0)first=img;
+        if(i==90)last=img;
+        if(!skellcore::ui::headless::writePng(img,path.getChildFile("frame-"+juce::String(i).paddedLeft('0',3)+".png")))return false;
+    }
+    const auto differs=[](const juce::Image& a,const juce::Image& b){
+        for(int y=0;y<a.getHeight();++y)for(int x=0;x<a.getWidth();++x)if(a.getPixelAt(x,y)!=b.getPixelAt(x,y))return true;
+        return false;
+    };
+    if(differs(first,last))return false;
+    e->setElapsedSeconds(4.5);
+    if(!differs(first,e->createComponentSnapshot(e->getLocalBounds(),true,3.f)))return false;
+    for(int i=0;i<3;++i){
+        e->setElapsedSeconds(i*2.25);
+        if(!skellcore::ui::headless::writePng(editor.createComponentSnapshot(editor.getLocalBounds(),true),path.getChildFile("editor-"+juce::String(i)+".png")))return false;
+    }
+    // Clock pause/resume is bounded and does not alter any processor parameter.
+    e->setElapsedSeconds(0.);e->suspend();e->tick(10.);e->tick(10.1);e->suspend();e->tick(100.);
+    e->setElapsedSeconds(0.);e->suspend();
+    return before.isEquivalentTo(processor.parameters.copyState());
+}
 
 int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -40,6 +81,8 @@ int main(int argc,char** argv) {
     for (const auto& err : report.errors)
         std::fprintf(stderr,"Skell Afar UI: %s\\n",err.toRawUTF8());
     editor.dismissTourForScreenshot();
+    const bool emblemPassed=captureEmblem(editor,processor,path.getChildFile("emblem"));
+    std::fprintf(stderr,"Afar emblem phase/state/capture test: %s\n",emblemPassed?"PASS":"FAIL");
     processor.releaseResources();
 
     // Capture the actual SIMPLE editor too. The editor reads this persisted
@@ -63,5 +106,5 @@ int main(int argc,char** argv) {
     simpleEditor.dismissTourForScreenshot();
     simpleProcessor.releaseResources();
     return report.passed() && report.captured==6 && tourFailures==0
-        && simpleReport.passed() && simpleReport.captured==3 ? 0 : 1;
+        && simpleReport.passed() && simpleReport.captured==3 && emblemPassed ? 0 : 1;
 }
