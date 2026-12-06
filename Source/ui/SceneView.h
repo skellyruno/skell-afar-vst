@@ -63,7 +63,7 @@ public:
                                   tint.withAlpha(0.f),cx,art.getBottom(),false);
         g.setGradientFill(haze);g.fillRect(art.withTrimmedTop(art.getHeight()*.43f));
         // ---- ground rings: how far each distance is on the stage
-        g.setFont(juce::Font(juce::FontOptions(10.f)));
+        g.setFont(juce::Font(juce::FontOptions(11.f)));
         const bool wideStage=art.getWidth()>700.f;
         for(const float m:{.3f,1.f,3.f,10.f,30.f,100.f}) {
             // Simple mode uses fewer depth guides; the live distance remains in the control below.
@@ -72,7 +72,7 @@ public:
             const float rw=art.getWidth()*(.18f+.30f*sc);
             g.setColour(Theme::green.withAlpha(.025f+.055f*sc));
             g.drawEllipse(cx-rw,y-4.f*sc-1.f,rw*2.f,8.f*sc+2.f,1.f);
-            g.setColour(Theme::muted.withAlpha(.78f+.20f*sc));
+            g.setColour(Theme::muted.withAlpha(.88f+.10f*sc));
             g.drawText(m<1.f?juce::String("0.3 m"):juce::String(static_cast<int>(m))+" m",cx+rw-34.f,y-6.f,34.f,11.f,juce::Justification::centredRight);
         }
         // ---- skeleton
@@ -291,6 +291,13 @@ private:
         juce::Graphics ig(backdrop);
         ig.addTransform(juce::AffineTransform::scale(ps));
         drawBackdrop(ig,scene,a.getWidth(),a.getHeight());
+        // Stage-only depth grading; the approved emblem retains its original painter.
+        const float wArt=a.getWidth(),hArt=a.getHeight(),horizon=hArt*.42f;
+        const auto tint=getSpace(scene).category==Category::Outdoor?juce::Colour(0xffb0d3bd):juce::Colour(0xffc0c9bb);
+        juce::ColourGradient air(tint.withAlpha(0.f),wArt*.5f,horizon-hArt*.18f,tint.withAlpha(.075f),wArt*.5f,horizon,false);
+        ig.setGradientFill(air);ig.fillRect(0.f,horizon-hArt*.18f,wArt,hArt*.18f);
+        juce::ColourGradient floor(tint.withAlpha(.075f),0.f,horizon,juce::Colours::black.withAlpha(.12f),0.f,hArt,false);
+        floor.addColour(.36,tint.withAlpha(0.f));ig.setGradientFill(floor);ig.fillRect(0.f,horizon,wArt,hArt-horizon);
         backdropScene=scene;
     }
     static float hash01(int i,int k) {
@@ -298,26 +305,41 @@ private:
         return v-std::floor(v);
     }
     void timerCallback() override {
-        if(!isShowing()) return;
+        if(!isShowing()) {lastTick=-1.0;return;}
+        const double now=juce::Time::getMillisecondCounterHiRes()*.001;
+        const float frames=lastTick<0.0?1.f:static_cast<float>(std::clamp((now-lastTick)*30.0,0.0,3.0));
+        lastTick=now;
         if(sceneFade<1.f) {
-            sceneFade=std::min(1.f,sceneFade+.125f);
+            sceneFade=std::min(1.f,sceneFade+.125f*frames);
             if(sceneFade>=1.f) previousBackdrop={};
         }
-        drift=std::fmod(drift+.004f,1000.f);
-        pulsePhase=std::fmod(pulsePhase+.016f+.025f*processor.meterEffort.load(std::memory_order_relaxed),1.f);
+        drift=std::fmod(drift+.004f*frames,1000.f);
+        pulsePhase=std::fmod(pulsePhase+(.016f+.025f*processor.meterEffort.load(std::memory_order_relaxed))*frames,1.f);
         // walking: animate while the (smoothed) distance is actually changing
         const float d=std::max(.05f,processor.meterDistance.load(std::memory_order_relaxed));
         const float relChange=std::abs(d-lastDistance)/std::max(.05f,lastDistance);
         lastDistance=d;
-        moveAmt+=.15f*(std::clamp(relChange*60.f,0.f,1.f)-moveAmt);
-        walkPhase=std::fmod(walkPhase+moveAmt*.30f,2.f*pi);
-        breathPhase=std::fmod(breathPhase+.07f,2.f*pi);
-        repaint();
+        moveAmt+=(1.f-std::pow(.85f,frames))*(std::clamp(relChange*60.f/std::max(.5f,frames),0.f,1.f)-moveAmt);
+        walkPhase=std::fmod(walkPhase+moveAmt*.30f*frames,2.f*pi);
+        breathPhase=std::fmod(breathPhase+.07f*frames,2.f*pi);
+        const auto& pv=processor.parameters;
+        const int scene=static_cast<int>(pv.getRawParameterValue("space")->load());
+        const float angle=pv.getRawParameterValue("angle")->load(),effort=pv.getRawParameterValue("effort")->load();
+        const float size=pv.getRawParameterValue("size")->load(),drr=processor.meterDrr.load(std::memory_order_relaxed);
+        const bool metaChanged=scene!=lastPaintScene||d!=lastPaintDistance||size!=lastPaintSize||std::abs(drr-lastPaintDrr)>=.05f;
+        const bool active=metaChanged||sceneFade<1.f||moveAmt>.015f||relChange>.0005f||processor.meterPeak.load(std::memory_order_relaxed)>.001f||angle!=lastAngle||effort!=lastEffort;
+        lastAngle=angle;lastEffort=effort;
+        // Full rate for motion/audio; idle stage draws only every second tick.
+        if(metaChanged) {lastPaintScene=scene;lastPaintDistance=d;lastPaintSize=size;lastPaintDrr=drr;repaint();}
+        else {idlePhase=!idlePhase;if(active||idlePhase) repaint(artArea().getSmallestIntegerContainer().expanded(1));}
     }
     SkellAfarAudioProcessor& processor;
     float pulsePhase=0.f,drift=0.f,lateralSign=1.f,lastDistance=3.f,moveAmt=0.f,walkPhase=0.f,breathPhase=0.f;
     juce::Image backdrop,previousBackdrop;
     float sceneFade=1.f;
-    int backdropScene=-1;
+    int backdropScene=-1,lastPaintScene=-1;
+    bool idlePhase=false;
+    float lastPaintDistance=-1.f,lastPaintSize=-1.f,lastPaintDrr=-1000.f,lastAngle=-1.f,lastEffort=-1.f;
+    double lastTick=-1.0;
 };
 }

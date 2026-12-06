@@ -143,12 +143,12 @@ public:
         g.setColour(on?Theme::green.withAlpha(.6f):(highlighted?Theme::line.brighter(.4f):Theme::line));
         g.drawRoundedRectangle(r,5.f,1.f);
     }
-    void drawComboBox(juce::Graphics& g,int width,int height,bool down,int,int,int,int,juce::ComboBox&) override {
+    void drawComboBox(juce::Graphics& g,int width,int height,bool down,int,int,int,int,juce::ComboBox& box) override {
         const juce::Rectangle<float> r(0.f,0.f,static_cast<float>(width),static_cast<float>(height));
         juce::ColourGradient fill(Theme::panelRaised.brighter(.06f),0.f,0.f,Theme::panelRaised.darker(.35f),0.f,r.getBottom(),false);
         g.setGradientFill(fill);g.fillRoundedRectangle(r.reduced(.5f),5.f);
         g.setColour(juce::Colour(0x14ffffff));g.drawHorizontalLine(1,5.f,r.getRight()-5.f);
-        g.setColour(down?Theme::green.withAlpha(.6f):Theme::line);g.drawRoundedRectangle(r.reduced(.5f),5.f,1.f);
+        g.setColour(down||box.hasKeyboardFocus(true)?Theme::green.withAlpha(.6f):Theme::line);g.drawRoundedRectangle(r.reduced(.5f),5.f,1.f);
         const float ax=r.getRight()-19.f,ay=r.getCentreY();
         g.setColour(Theme::lineSoft);g.drawVerticalLine(juce::roundToInt(r.getRight()-30.f),6.f,r.getBottom()-6.f);
         juce::Path chevron;
@@ -157,6 +157,17 @@ public:
         g.strokePath(chevron,juce::PathStrokeType(1.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
     }
     juce::Font getComboBoxFont(juce::ComboBox&) override { return titleFont(13.f); }
+    juce::Font getPopupMenuFont() override { return captionFont(14.f); }
+    void getIdealPopupMenuItemSize(const juce::String& text,bool separator,int standardHeight,int& width,int& height) override {
+        juce::LookAndFeel_V4::getIdealPopupMenuItemSize(text,separator,standardHeight,width,height);
+        if(!separator) {height=std::max(height,27);width=std::max(width,124);}
+    }
+    void drawPopupMenuBackground(juce::Graphics& g,int w,int h) override {
+        const auto r=juce::Rectangle<float>(0.f,0.f,static_cast<float>(w),static_cast<float>(h));
+        g.fillAll(Theme::panel);
+        g.setGradientFill(juce::ColourGradient(Theme::panelRaised,0.f,0.f,Theme::panelDeep,0.f,r.getBottom(),false));
+        g.fillRect(r);g.setColour(Theme::line.brighter(.2f));g.drawRect(r,1.f);
+    }
     void drawCornerResizer(juce::Graphics& g,int w,int h,bool over,bool dragging) override {
         g.setColour((over||dragging)?Theme::green:Theme::faint);
         for(int i=1;i<=3;++i) {
@@ -242,11 +253,11 @@ public:
         g.setColour(juce::Colours::black.withAlpha(.16f));g.fillEllipse(cx-radius-3.f,cy-radius+.5f,2.f*radius+6.f,2.f*radius+6.f);
         g.setColour(juce::Colours::black.withAlpha(.26f));g.fillEllipse(cx-radius-1.5f,cy-radius+1.f,2.f*radius+3.f,2.f*radius+3.f);
         juce::ColourGradient rim(juce::Colour(0xffd2d8d0),cx-radius,cy-radius,juce::Colour(0xff232c27),cx+radius,cy+radius,false);
-        rim.addColour(.34,juce::Colour(0xff737e77));rim.addColour(.52,juce::Colour(0xffb4bdb5));rim.addColour(.68,juce::Colour(0xff414c44));
+        rim.addColour(.34,juce::Colour(0xff66716a));rim.addColour(.52,juce::Colour(0xffc1c9c2));rim.addColour(.68,juce::Colour(0xff414c44));
         g.setGradientFill(rim);g.fillEllipse(cx-radius,cy-radius,2*radius,2*radius);
         // Fine radial knurling reads as machining, rather than a flat chrome ring.
-        if(radius>=10.f) for(int j=0;j<40;++j) {
-            const float a=j*afar::pi/20.f,dx=std::sin(a),dy=std::cos(a);
+        if(radius>=10.f) for(int j=0;j<32;++j) {
+            const float a=j*afar::pi/16.f,dx=std::sin(a),dy=std::cos(a);
             g.setColour((j%2?juce::Colours::white:juce::Colours::black).withAlpha(.16f));
             g.drawLine(cx+dx*radius*.88f,cy+dy*radius*.88f,cx+dx*radius*.98f,cy+dy*radius*.98f,.65f);
         }
@@ -255,7 +266,7 @@ public:
         g.setGradientFill(cap);g.fillEllipse(cx-capR,cy-capR,capR*2,capR*2);
         g.setColour(juce::Colours::black.withAlpha(.45f));g.drawEllipse(cx-capR,cy-capR,capR*2,capR*2,.8f);
         juce::Path sheen;sheen.addCentredArc(cx,cy,capR*.93f,capR*.93f,0.f,-2.55f,-.55f,true);
-        g.setColour(juce::Colours::white.withAlpha(.20f));g.strokePath(sheen,juce::PathStrokeType(1.2f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+        g.setColour(juce::Colours::white.withAlpha(.26f));g.strokePath(sheen,juce::PathStrokeType(1.05f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
         // Shallow concentric machining lines, clipped to the cap geometry.
         if(capR>8.f) {for(int i=1;i<=3;++i){const float rr=capR*(.24f+i*.18f);g.setColour(juce::Colours::white.withAlpha(.025f));g.drawEllipse(cx-rr,cy-rr,rr*2.f,rr*2.f,.5f);}}
         // pointer: shadowed ivory blade with an accent dot at the tip
@@ -357,15 +368,21 @@ public:
     }
 private:
     void timerCallback() override {
+        if(!isShowing()) return;
         const float peak=std::clamp(processor.meterPeak.load(std::memory_order_relaxed),0.f,1.f);
+        const float clarity=std::clamp(processor.meterClarity.load(std::memory_order_relaxed),0.f,1.f);
         fraction=std::clamp((juce::Decibels::gainToDecibels(peak,-60.f)+48.f)/48.f,0.f,1.f);
         if(fraction>=hold){hold=fraction;holdFrames=30;}
         else if(holdFrames>0)--holdFrames;
         else hold=std::max(fraction,hold-.025f);
-        repaint();
+        const int db=peak<.001f?-601:juce::roundToInt(juce::Decibels::gainToDecibels(peak,-60.f)*10.f);
+        const int c=juce::roundToInt(clarity*std::max(100,getWidth())),lit=juce::roundToInt(fraction*26.f),marker=hold>.02f?std::clamp(juce::roundToInt(hold*26.f)-1,0,25):-1;
+        if(db!=lastDb||c!=lastClarity||lit!=lastLit||marker!=lastMarker) {
+            lastDb=db;lastClarity=c;lastLit=lit;lastMarker=marker;repaint();
+        }
     }
     SkellAfarAudioProcessor& processor;
     float fraction=0.f,hold=0.f;
-    int holdFrames=0;
+    int holdFrames=0,lastDb=-1000,lastClarity=-1,lastLit=-1,lastMarker=-1;
 };
 }

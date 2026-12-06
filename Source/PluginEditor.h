@@ -12,7 +12,7 @@
 #include "ui/SpaceBrowser.h"
 #include "ui/SceneView.h"
 
-class SkellAfarAudioProcessorEditor final : public juce::AudioProcessorEditor {
+class SkellAfarAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer {
 public:
     explicit SkellAfarAudioProcessorEditor(SkellAfarAudioProcessor&);
     ~SkellAfarAudioProcessorEditor() override;
@@ -28,5 +28,6 @@ private:
     std::unique_ptr<skellcore::ui::GuidedTourController> guidedTour;
 #endif
     void showGuidedTour(bool firstRun);
+    void timerCallback() override;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SkellAfarAudioProcessorEditor)
 };

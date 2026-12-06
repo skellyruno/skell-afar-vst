@@ -50,6 +50,18 @@ int main(int argc,char** argv) {
     const auto path = juce::File::getCurrentWorkingDirectory().getChildFile(
         argc >= 3 && juce::String(argv[1])=="--output"
             ? juce::String::fromUTF8(argv[2]) : "ui-tour-screenshots");
+    // Real look-and-feel layout and scene-browser notification regression.
+    afar::ui::AfarLookAndFeel menuTheme;
+    int menuW=0,menuH=0;
+    menuTheme.getIdealPopupMenuItemSize("BEAT ALIGNED / ARRIVAL",false,0,menuW,menuH);
+    if(menuW<124||menuH<27||menuTheme.getPopupMenuFont().getHeight()<13.f) return 2;
+    afar::ui::SpaceBrowser browser;
+    browser.setBounds(0,0,280,568);
+    int browserChanges=0;
+    browser.onSelect=[&](int){++browserChanges;};
+    browser.setSelectedSpace(5);browser.setSelectedSpace(12);browser.setSelectedSpace(5);
+    if(browserChanges!=0) {std::fprintf(stderr,"Programmatic browser selection notified host\n");return 3;}
+    std::puts("Afar popup sizing and browser sync: PASS");
     SkellAfarAudioProcessor processor;
     processor.prepareToPlay(48000.,512);
     SkellAfarAudioProcessorEditor editor(processor);

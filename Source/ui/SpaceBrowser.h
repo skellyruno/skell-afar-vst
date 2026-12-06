@@ -38,7 +38,10 @@ public:
     void setSelectedSpace(int s) {
         for(int i=0;i<static_cast<int>(filtered.size());++i) {
             if (filtered[static_cast<std::size_t>(i)]==s) {
-                if(list.getSelectedRow()!=i) list.selectRow(i, true, false);
+                if(list.getSelectedRow()!=i) {
+                    const juce::ScopedValueSetter<bool> guard(syncingSelection,true);
+                    list.selectRow(i,true,false);
+                }
                 return;
             }
         }
@@ -92,10 +95,10 @@ private:
         const auto tint=spec.category==Category::Underground?Theme::ice:spec.category==Category::Outdoor?Theme::green:Theme::amber;
         g.setColour(juce::Colours::black.withAlpha(.40f));g.fillRoundedRectangle(pill,7.5f);
         g.setColour(tint.withAlpha(.45f));g.drawRoundedRectangle(pill.reduced(.5f),7.5f,1.f);
-        g.setColour(tint);g.setFont(titleFont(8.5f));g.drawText(tag,pill,juce::Justification::centred);
+        g.setColour(tint);g.setFont(titleFont(9.5f));g.drawText(tag,pill,juce::Justification::centred);
     }
     void selectedRowsChanged(int row) override {
-        if(row>=0 && row<static_cast<int>(filtered.size()) && onSelect)
+        if(!syncingSelection && row>=0 && row<static_cast<int>(filtered.size()) && onSelect)
             onSelect(filtered[static_cast<std::size_t>(row)]);
     }
     void refresh() {
@@ -113,9 +116,11 @@ private:
             tabs[i].setColour(juce::TextButton::buttonColourId,i==category?Theme::greenDim.brighter(.35f):Theme::panelRaised);
             tabs[i].setColour(juce::TextButton::textColourOffId,i==category?Theme::greenLight:Theme::bone);
         }
-        list.updateContent();list.repaint();
+        const juce::ScopedValueSetter<bool> guard(syncingSelection,true);
+        list.deselectAllRows();list.updateContent();list.repaint();
     }
     int category=0;
+    bool syncingSelection=false;
     std::array<juce::TextButton,4> tabs;
     juce::TextEditor search;
     juce::ListBox list;

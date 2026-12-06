@@ -119,7 +119,7 @@ public:
             knobs[static_cast<std::size_t>(i)].setTooltip(tips[i]);
             knobLabels[static_cast<std::size_t>(i)].setText(titles[i],juce::dontSendNotification);
             knobLabels[static_cast<std::size_t>(i)].setJustificationType(juce::Justification::centred);
-            knobLabels[static_cast<std::size_t>(i)].setFont(juce::Font(juce::FontOptions(10.5f)));
+            knobLabels[static_cast<std::size_t>(i)].setFont(afar::ui::captionFont(i==4?10.5f:11.5f));
             knobLabels[static_cast<std::size_t>(i)].setColour(juce::Label::textColourId,afar::ui::Theme::muted);
             addAndMakeVisible(knobs[static_cast<std::size_t>(i)]);
             addAndMakeVisible(knobLabels[static_cast<std::size_t>(i)]);
@@ -602,10 +602,16 @@ SkellAfarAudioProcessorEditor::SkellAfarAudioProcessorEditor(SkellAfarAudioProce
     setSize(juce::roundToInt(afar::ui::Theme::designW*factor),juce::roundToInt(afar::ui::Theme::designH*factor));
 #if SKELL_AFAR_GUIDED_TOUR
     guidedTour=std::make_unique<skellcore::ui::GuidedTourController>(*this,"skell-afar-vst",1);
-    showGuidedTour(true);
+    startTimer(100); // First-run tour may only focus a visible, attached editor.
 #endif
 }
+void SkellAfarAudioProcessorEditor::timerCallback() {
+    if(!isShowing()) return;
+    stopTimer();
+    showGuidedTour(true);
+}
 SkellAfarAudioProcessorEditor::~SkellAfarAudioProcessorEditor(){
+    stopTimer();
 #if SKELL_AFAR_GUIDED_TOUR
     guidedTour.reset();
 #endif

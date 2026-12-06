@@ -42,7 +42,11 @@ jobs:
           runner=$(find build-tour -type f -name SkellAfarTourScreenshots -executable | head -n 1)
           test -n "$runner"
           xvfb-run -a -s '-screen 0 1920x1200x24' "$runner" --output ui-tour-screenshots
-          test "$(find ui-tour-screenshots -name '*.png' | wc -l)" -eq 9
+          test "$(find ui-tour-screenshots -maxdepth 1 -name '*.png' | wc -l)" -eq 6
+          test "$(find ui-tour-screenshots/simple-mode -name '*.png' | wc -l)" -eq 3
+          test "$(find ui-tour-screenshots/emblem -name 'frame-*.png' | wc -l)" -eq 91
+          test "$(find ui-tour-screenshots/emblem -name 'editor-*.png' | wc -l)" -eq 3
+          cmp -s ui-tour-screenshots/emblem/frame-000.png ui-tour-screenshots/emblem/frame-090.png
           test -s ui-tour-screenshots/simple-mode/default-simple.png
           ! cmp -s ui-tour-screenshots/default-normal.png ui-tour-screenshots/simple-mode/default-simple.png
       - uses: actions/upload-artifact@v6

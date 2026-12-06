@@ -25,7 +25,7 @@ public:
         juce::ColourGradient fill(Theme::greenDim.brighter(.45f),0.f,active.getY(),Theme::greenDim.darker(.1f),0.f,active.getBottom(),false);
         g.setGradientFill(fill);g.fillRoundedRectangle(active,active.getHeight()*.5f);
         g.setColour(Theme::green.withAlpha(.65f));g.drawRoundedRectangle(active.reduced(.5f),active.getHeight()*.5f,1.f);
-        g.setFont(titleFont(10.f));
+        g.setFont(titleFont(11.f));
         g.setColour(simple?Theme::bone:Theme::muted);g.drawText("SIMPLE",r.withWidth(half),juce::Justification::centred);
         g.setColour(simple?Theme::muted:Theme::bone);g.drawText("PRO",r.withTrimmedLeft(half),juce::Justification::centred);
     }
@@ -112,6 +112,7 @@ private:
         if(instant) scroll=target;
     }
     void timerCallback() override {
+        if(!isShowing()) return;
         if(std::abs(target-scroll)>.4f) {scroll+=(target-scroll)*.22f;repaint();}
         else if(scroll!=target) {scroll=target;repaint();}
     }
@@ -146,7 +147,7 @@ private:
         const juce::Rectangle<float> pill(card.getX()+10.f,card.getY()+9.f,50.f,15.f);
         g.setColour(juce::Colours::black.withAlpha(.45f));g.fillRoundedRectangle(pill,7.5f);
         g.setColour(tint.withAlpha(.5f));g.drawRoundedRectangle(pill.reduced(.5f),7.5f,1.f);
-        g.setColour(tint);g.setFont(titleFont(8.5f));
+        g.setColour(tint);g.setFont(titleFont(9.5f));
         g.drawText(spec.category==Category::Underground?"UNDER":spec.category==Category::Outdoor?"OUTDOOR":"INDOOR",pill,juce::Justification::centred);
         g.setColour(isSel?Theme::greenLight:Theme::bone);g.setFont(titleFont(14.f));
         g.drawFittedText(spec.name,juce::roundToInt(card.getX())+11,juce::roundToInt(card.getBottom())-40,juce::roundToInt(card.getWidth())-22,20,juce::Justification::centredLeft,1);
