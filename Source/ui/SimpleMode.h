@@ -1,5 +1,6 @@
 #pragma once
 #include "Theme.h"
+#include "Backdrops.h"
 #include "../dsp/SceneModel.h"
 #include <BinaryData.h>
 #include <algorithm>
@@ -24,7 +25,7 @@ public:
         juce::ColourGradient fill(Theme::greenDim.brighter(.45f),0.f,active.getY(),Theme::greenDim.darker(.1f),0.f,active.getBottom(),false);
         g.setGradientFill(fill);g.fillRoundedRectangle(active,active.getHeight()*.5f);
         g.setColour(Theme::green.withAlpha(.65f));g.drawRoundedRectangle(active.reduced(.5f),active.getHeight()*.5f,1.f);
-        g.setFont(titleFont(9.5f));
+        g.setFont(titleFont(10.f));
         g.setColour(simple?Theme::bone:Theme::muted);g.drawText("SIMPLE",r.withWidth(half),juce::Justification::centred);
         g.setColour(simple?Theme::muted:Theme::bone);g.drawText("PRO",r.withTrimmedLeft(half),juce::Justification::centred);
     }
@@ -41,12 +42,7 @@ private:
 class EnvironmentStrip final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
     EnvironmentStrip() {
-        for(int i=0;i<20;++i) {
-            int sz=0;
-            const auto resource=juce::String::formatted("space_%02d_png",i);
-            if(const auto* bytes=BinaryData::getNamedResource(resource.toRawUTF8(),sz))
-                covers[static_cast<std::size_t>(i)]=juce::ImageFileFormat::loadFrom(bytes,static_cast<std::size_t>(sz));
-        }
+        for(int i=0;i<20;++i) covers[static_cast<std::size_t>(i)]=sceneCover(i);
         setMouseCursor(juce::MouseCursor::DraggingHandCursor);
         setTooltip("Click an environment. Drag or scroll to browse.");
         startTimerHz(60);
@@ -72,8 +68,8 @@ public:
             drawCard(g,i,{x,cy-(i==selected?3.f:0.f),cardW,ch+(i==selected?3.f:0.f)});
         }
         g.restoreState();
-        const float fadeW=44.f;   // edge fades and arrows
-        const juce::Colour edge(0xff0f1417);
+        const float fadeW=54.f;   // edge fades and arrows
+        const juce::Colour edge(0xff0e1411);
         juce::ColourGradient left(edge,0.f,0.f,edge.withAlpha(0.f),fadeW,0.f,false);
         g.setGradientFill(left);g.fillRect(1.f,cy-6.f,fadeW,ch+12.f);
         juce::ColourGradient right(edge.withAlpha(0.f),bounds.getWidth()-fadeW,0.f,edge,bounds.getWidth(),0.f,false);
@@ -136,14 +132,14 @@ private:
         g.saveState();g.reduceClipRegion(clip);
         const auto& img=covers[static_cast<std::size_t>(id)];
         if(img.isValid()) {   // crop the art side of the cover (the right ~60%) to the card's aspect
-            const float fullH=static_cast<float>(img.getHeight()),srcW=std::min(static_cast<float>(img.getWidth())*.62f,fullH*card.getWidth()/card.getHeight());
-            const float srcX=static_cast<float>(img.getWidth())-srcW;
+            const float fullH=static_cast<float>(img.getHeight()),srcW=std::min(static_cast<float>(img.getWidth()),fullH*card.getWidth()/card.getHeight());
+            const float srcX=(static_cast<float>(img.getWidth())-srcW)*.5f;
             g.drawImage(img,juce::roundToInt(card.getX()),juce::roundToInt(card.getY()),juce::roundToInt(card.getWidth()),juce::roundToInt(card.getHeight()),
                         juce::roundToInt(srcX),0,juce::roundToInt(srcW),img.getHeight());
         } else {g.fillAll(Theme::panelRaised);}
         juce::ColourGradient scrim(juce::Colour(0x00080b0d),0.f,card.getY()+card.getHeight()*.30f,juce::Colour(0xf2080b0d),0.f,card.getBottom(),false);
         g.setGradientFill(scrim);g.fillRect(card);
-        if(!isSel) {g.setColour(juce::Colour(0x4a0a0e10));g.fillRect(card);}   // unselected cards sit back
+        if(!isSel) {g.setColour(juce::Colour(0x200a0e10));g.fillRect(card);}   // unselected cards sit back
         g.restoreState();
         g.setColour(isSel?Theme::green.withAlpha(.85f):Theme::line);
         g.drawRoundedRectangle(card.reduced(.5f),9.f,isSel?1.6f:1.f);

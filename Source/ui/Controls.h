@@ -50,7 +50,7 @@ public:
     }
     juce::Label* createSliderTextBox(juce::Slider& s) override {
         auto* l=juce::LookAndFeel_V4::createSliderTextBox(s);
-        l->setFont(juce::Font(juce::FontOptions(s.getSliderStyle()==juce::Slider::LinearHorizontal?12.5f:10.5f)));
+        l->setFont(juce::Font(juce::FontOptions(s.getSliderStyle()==juce::Slider::LinearHorizontal?14.f:12.f)));
         l->setJustificationType(juce::Justification::centred);
         l->setBorderSize(juce::BorderSize<int>(0,2,0,2));
         l->setMinimumHorizontalScale(.75f);
@@ -71,6 +71,18 @@ public:
 
     void drawToggleButton(juce::Graphics& g,juce::ToggleButton& b,bool highlighted,bool) override {
         const auto area=b.getLocalBounds().toFloat();
+        if(b.getComponentID()=="headerPower") {
+            const bool on=b.getToggleState();const auto circle=area.withSizeKeepingCentre(31.f,31.f);
+            const float cx=circle.getCentreX(),cy=circle.getCentreY();
+            g.setColour(juce::Colour(on?0xff203d29:0xff151a17));g.fillEllipse(circle);
+            g.setColour(on?Theme::green.withAlpha(.75f):Theme::line.brighter(highlighted?.5f:0.f));g.drawEllipse(circle,.9f);
+            g.setColour(on?Theme::greenLight:Theme::muted);
+            juce::Path mark;mark.addCentredArc(cx,cy,8.1f,8.1f,0.f,.72f,juce::MathConstants<float>::twoPi-.72f,true);
+            mark.startNewSubPath(cx,cy-10.5f);mark.lineTo(cx,cy-.8f);
+            g.strokePath(mark,juce::PathStrokeType(2.f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+            if(b.hasKeyboardFocus(false)){g.setColour(Theme::green);g.drawEllipse(circle.expanded(2.f),1.f);}
+            return;
+        }
         const float s=std::min(16.f,area.getHeight()-4.f);
         const juce::Rectangle<float> box(area.getX()+2.f,area.getCentreY()-s*.5f,s,s);
         const bool on=b.getToggleState();
@@ -93,10 +105,35 @@ public:
         g.drawText(b.getButtonText(),juce::Rectangle<float>(box.getRight()+8.f,area.getY(),area.getRight()-box.getRight()-8.f,area.getHeight()),
                    juce::Justification::centredLeft,true);
     }
-    juce::Font getTextButtonFont(juce::TextButton&,int buttonHeight) override { return titleFont(std::min(12.f,static_cast<float>(buttonHeight)*.44f)); }
+    void drawButtonText(juce::Graphics& g,juce::TextButton& button,bool highlighted,bool down) override {
+        const auto id=button.getComponentID();
+        if(id!="headerSave" && id!="headerDice" && id!="headerSettings") {
+            juce::LookAndFeel_V4::drawButtonText(g,button,highlighted,down);return;
+        }
+        juce::Graphics::ScopedSaveState saved(g);
+        const auto box=button.getLocalBounds().toFloat().withSizeKeepingCentre(20.f,20.f);
+        g.addTransform(juce::AffineTransform::translation(box.getX(),box.getY()+(down?.7f:0.f)));
+        g.setColour(highlighted?Theme::greenLight:Theme::bone);
+        const juce::PathStrokeType stroke(1.55f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded);
+        juce::Path mark;
+        if(id=="headerSave") {
+            mark.startNewSubPath(3.f,2.5f);mark.lineTo(14.f,2.5f);mark.lineTo(17.5f,6.f);mark.lineTo(17.5f,17.5f);mark.lineTo(2.5f,17.5f);mark.lineTo(2.5f,3.f);mark.closeSubPath();
+            mark.startNewSubPath(6.f,2.5f);mark.lineTo(6.f,8.f);mark.lineTo(13.f,8.f);mark.lineTo(13.f,2.5f);
+            mark.startNewSubPath(5.5f,17.5f);mark.lineTo(5.5f,12.f);mark.lineTo(14.5f,12.f);mark.lineTo(14.5f,17.5f);g.strokePath(mark,stroke);
+        } else if(id=="headerDice") {
+            g.drawRoundedRectangle(2.5f,2.5f,15.f,15.f,3.f,1.55f);
+            for(auto pt:{juce::Point<float>{6.f,6.f},{14.f,6.f},{10.f,10.f},{6.f,14.f},{14.f,14.f}})g.fillEllipse(pt.x-1.25f,pt.y-1.25f,2.5f,2.5f);
+        } else {
+            g.drawLine(6.f,3.f,6.f,17.f,1.55f);g.drawLine(14.f,3.f,14.f,17.f,1.55f);
+            g.setColour(Theme::panelRaised);g.fillRoundedRectangle(3.3f,6.f,5.4f,4.5f,1.4f);g.fillRoundedRectangle(11.3f,11.f,5.4f,4.5f,1.4f);
+            g.setColour(highlighted?Theme::greenLight:Theme::bone);g.drawRoundedRectangle(3.3f,6.f,5.4f,4.5f,1.4f,1.3f);g.drawRoundedRectangle(11.3f,11.f,5.4f,4.5f,1.4f,1.3f);
+        }
+    }
+    juce::Font getTextButtonFont(juce::TextButton&,int buttonHeight) override { return titleFont(std::min(13.f,static_cast<float>(buttonHeight)*.48f)); }
     void drawButtonBackground(juce::Graphics& g,juce::Button& b,const juce::Colour& background,bool highlighted,bool down) override {
         const auto r=b.getLocalBounds().toFloat().reduced(.5f);
         const bool on=b.getToggleState();
+        if((b.getComponentID()=="headerUtility" || b.getComponentID()=="headerSave" || b.getComponentID()=="headerDice" || b.getComponentID()=="headerSettings") && !on && !down && !highlighted && !b.hasKeyboardFocus(false)) return;
         auto top=background.brighter(.10f),bottom=background.darker(.30f);
         if(on){top=Theme::greenDim.brighter(.30f);bottom=Theme::greenDim.darker(.25f);}
         if(down) std::swap(top,bottom); else if(highlighted) top=top.brighter(.10f);
@@ -119,7 +156,7 @@ public:
         g.setColour(down?Theme::greenLight:Theme::muted);
         g.strokePath(chevron,juce::PathStrokeType(1.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
     }
-    juce::Font getComboBoxFont(juce::ComboBox&) override { return titleFont(12.f); }
+    juce::Font getComboBoxFont(juce::ComboBox&) override { return titleFont(13.f); }
     void drawCornerResizer(juce::Graphics& g,int w,int h,bool over,bool dragging) override {
         g.setColour((over||dragging)?Theme::green:Theme::faint);
         for(int i=1;i<=3;++i) {
@@ -177,7 +214,7 @@ public:
             static_cast<float>(w),static_cast<float>(h)).reduced(3.f);
         const float outerR=std::min(b.getWidth(),b.getHeight())*.5f;
         const float cx=b.getCentreX(),cy=b.getCentreY();
-        const float radius=outerR*.72f,arcR=outerR*.86f;
+        const float radius=outerR*.77f,arcR=outerR*.91f;
         const float v=juce::jlimit(0.f,1.f,std::isfinite(value)?value:0.f);
         const float angle=start+v*(end-start);
         const bool texture=slider.getComponentID()=="throatTexture";
@@ -197,21 +234,30 @@ public:
         g.setColour(juce::Colours::black.withAlpha(.55f));g.strokePath(track,juce::PathStrokeType(3.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
         g.setColour(juce::Colours::white.withAlpha(.07f));g.strokePath(track,juce::PathStrokeType(2.2f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
         if(v>.004f){
-            g.setColour(accent.withAlpha(.055f));g.strokePath(progress,juce::PathStrokeType(6.f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-            g.setColour(accent.withAlpha(.12f));g.strokePath(progress,juce::PathStrokeType(4.1f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+            g.setColour(accent.withAlpha(.025f));g.strokePath(progress,juce::PathStrokeType(6.f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+            g.setColour(accent.withAlpha(.08f));g.strokePath(progress,juce::PathStrokeType(4.1f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
             g.setColour(accent);g.strokePath(progress,juce::PathStrokeType(2.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
         }
         // body: contact shadow, bevelled rim, brushed cap with a lit upper edge
         g.setColour(juce::Colours::black.withAlpha(.16f));g.fillEllipse(cx-radius-3.f,cy-radius+.5f,2.f*radius+6.f,2.f*radius+6.f);
         g.setColour(juce::Colours::black.withAlpha(.26f));g.fillEllipse(cx-radius-1.5f,cy-radius+1.f,2.f*radius+3.f,2.f*radius+3.f);
-        juce::ColourGradient rim(juce::Colour(0xff65706a),cx-radius,cy-radius,juce::Colour(0xff080b0a),cx+radius,cy+radius,false);
+        juce::ColourGradient rim(juce::Colour(0xffd2d8d0),cx-radius,cy-radius,juce::Colour(0xff232c27),cx+radius,cy+radius,false);
+        rim.addColour(.34,juce::Colour(0xff737e77));rim.addColour(.52,juce::Colour(0xffb4bdb5));rim.addColour(.68,juce::Colour(0xff414c44));
         g.setGradientFill(rim);g.fillEllipse(cx-radius,cy-radius,2*radius,2*radius);
+        // Fine radial knurling reads as machining, rather than a flat chrome ring.
+        if(radius>=10.f) for(int j=0;j<40;++j) {
+            const float a=j*afar::pi/20.f,dx=std::sin(a),dy=std::cos(a);
+            g.setColour((j%2?juce::Colours::white:juce::Colours::black).withAlpha(.16f));
+            g.drawLine(cx+dx*radius*.88f,cy+dy*radius*.88f,cx+dx*radius*.98f,cy+dy*radius*.98f,.65f);
+        }
         const float capR=radius*.85f;
-        juce::ColourGradient cap(juce::Colour(0xff323c37),cx-capR*.7f,cy-capR*.9f,juce::Colour(0xff121816),cx+capR*.7f,cy+capR*.9f,false);
+        juce::ColourGradient cap(juce::Colour(0xff343b36),cx-capR*.7f,cy-capR*.9f,juce::Colour(0xff0c100d),cx+capR*.7f,cy+capR*.9f,false);
         g.setGradientFill(cap);g.fillEllipse(cx-capR,cy-capR,capR*2,capR*2);
         g.setColour(juce::Colours::black.withAlpha(.45f));g.drawEllipse(cx-capR,cy-capR,capR*2,capR*2,.8f);
         juce::Path sheen;sheen.addCentredArc(cx,cy,capR*.93f,capR*.93f,0.f,-2.55f,-.55f,true);
         g.setColour(juce::Colours::white.withAlpha(.20f));g.strokePath(sheen,juce::PathStrokeType(1.2f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+        // Shallow concentric machining lines, clipped to the cap geometry.
+        if(capR>8.f) {for(int i=1;i<=3;++i){const float rr=capR*(.24f+i*.18f);g.setColour(juce::Colours::white.withAlpha(.025f));g.drawEllipse(cx-rr,cy-rr,rr*2.f,rr*2.f,.5f);}}
         // pointer: shadowed ivory blade with an accent dot at the tip
         const float sn=std::sin(angle),cs=-std::cos(angle);
         const float p0=capR*.18f,p1=capR*.80f;
@@ -243,17 +289,18 @@ public:
         const float yy=r.getY()+distanceNormalized(distance)*r.getHeight();
         g.setColour(Theme::green.withAlpha(.22f));
         g.drawLine(xx,r.getY()+4.f,xx,r.getBottom()-4.f,1.f);g.drawLine(r.getX()+4.f,yy,r.getRight()-4.f,yy,1.f);
-        glow(g,xx,yy,22.f,Theme::green,1.1f);
+        glow(g,xx,yy,24.f,Theme::green,.7f);
+        g.setColour(Theme::green.withAlpha(.35f));g.drawEllipse(xx-11.f,yy-11.f,22.f,22.f,1.f);
         g.setColour(juce::Colours::black.withAlpha(.5f));g.fillEllipse(xx-6.f,yy-4.f,12.f,12.f);
         g.setColour(Theme::bone);g.fillEllipse(xx-5.f,yy-5.f,10.f,10.f);
         g.setColour(Theme::green);g.fillEllipse(xx-2.2f,yy-2.2f,4.4f,4.4f);
-        g.setColour(Theme::muted.withAlpha(.85f));g.setFont(juce::Font(juce::FontOptions(9.5f)));
+        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(11.f)));
         g.drawText("NEAR",19,43,53,13,juce::Justification::centredLeft);
         g.drawText("FAR",19,getHeight()-34,53,13,juce::Justification::centredLeft);
         g.drawText("WHISPER",r.getX(),getHeight()-17.f,70.f,13.f,juce::Justification::centredLeft);
         g.drawText("EFFORT",r.getCentreX()-35.f,getHeight()-17.f,70.f,13.f,juce::Justification::centred);
         g.drawText("SHOUT",r.getRight()-70.f,getHeight()-17.f,70.f,13.f,juce::Justification::centredRight);
-        g.setColour(Theme::bone.withAlpha(.85f));g.setFont(titleFont(10.f));
+        g.setColour(Theme::bone);g.setFont(titleFont(12.f));
         g.drawText(juce::String(distance,1)+" m",r.getRight()-80.f,r.getY()+5.f,72.f,17.f,juce::Justification::centredRight);
     }
     void mouseDown(const juce::MouseEvent& e) override {gesture(true);drag(e);}

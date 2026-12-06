@@ -1,5 +1,6 @@
 #pragma once
 #include "Theme.h"
+#include "Backdrops.h"
 #include "../dsp/SceneModel.h"
 #include <array>
 #include <vector>
@@ -26,16 +27,11 @@ public:
         search.setColour(juce::TextEditor::outlineColourId,Theme::line);
         search.onTextChange=[this]{refresh();};
         addAndMakeVisible(search);
-        list.setRowHeight(67);
+        list.setRowHeight(69);
         list.setColour(juce::ListBox::backgroundColourId,Theme::panel);
         list.setColour(juce::ListBox::outlineColourId,juce::Colour(0x00000000));
         addAndMakeVisible(list);
-        for(int i=0;i<20;++i) {
-            int sz=0;
-            const auto resource=juce::String::formatted("space_%02d_png",i);
-            if (const auto* bytes=BinaryData::getNamedResource(resource.toRawUTF8(),sz))
-                covers[static_cast<std::size_t>(i)]=juce::ImageFileFormat::loadFrom(bytes,static_cast<std::size_t>(sz));
-        }
+        for(int i=0;i<20;++i) covers[static_cast<std::size_t>(i)]=sceneCover(i);
         refresh();
     }
     std::function<void(int)> onSelect;
@@ -53,7 +49,7 @@ public:
     }
     void paintOverChildren(juce::Graphics& g) override {   // scroll hint: the list fades into the panel
         const float x=11.f,w=static_cast<float>(getWidth()-22),bottom=static_cast<float>(getHeight()-12);
-        juce::ColourGradient fade(juce::Colour(0x000f1417),x,bottom-30.f,juce::Colour(0xf00f1417),x,bottom,false);
+        juce::ColourGradient fade(juce::Colour(0x000e1411),x,bottom-30.f,juce::Colour(0xf00e1411),x,bottom,false);
         g.setGradientFill(fade);g.fillRect(x,bottom-30.f,w,30.f);
     }
     void resized() override {
@@ -80,7 +76,7 @@ private:
             g.drawImage(img,juce::roundToInt(card.getX()),juce::roundToInt(card.getY()),juce::roundToInt(card.getWidth()),juce::roundToInt(card.getHeight()),
                         0,juce::roundToInt((srcFullH-srcH)*.5f),img.getWidth(),juce::roundToInt(srcH));
         } else { g.fillAll(Theme::panelRaised); }
-        juce::ColourGradient scrim(juce::Colour(0xff0b0f11).withAlpha(.90f),card.getX(),0.f,juce::Colour(0xff0b0f11).withAlpha(.10f),card.getRight(),0.f,false);
+        juce::ColourGradient scrim(juce::Colour(0xff080e0b).withAlpha(.95f),card.getX(),0.f,juce::Colour(0xff080e0b).withAlpha(.02f),card.getRight(),0.f,false);
         g.setGradientFill(scrim);g.fillRect(card);
         if(selected){g.setColour(Theme::green.withAlpha(.10f));g.fillRect(card);}
         g.restoreState();
@@ -89,7 +85,7 @@ private:
         if(selected){g.setColour(Theme::green);g.fillRoundedRectangle(card.getX()+1.f,card.getY()+9.f,2.6f,card.getHeight()-18.f,1.3f);}
         g.setColour(selected?Theme::greenLight:Theme::bone);g.setFont(titleFont(13.5f));
         g.drawFittedText(spec.name,14,9,w-86,22,juce::Justification::centredLeft,1);
-        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(11.4f)));
+        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(12.3f)));
         g.drawFittedText(spec.description,14,35,w-24,22,juce::Justification::centredLeft,1);
         const char* tag=spec.category==Category::Underground?"UNDER":spec.category==Category::Outdoor?"OUT":"IN";
         const juce::Rectangle<float> pill(static_cast<float>(w)-58.f,11.f,46.f,15.f);

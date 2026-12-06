@@ -62,16 +62,19 @@ public:
         sectionTitle(g,"AMBIENCE BEDS",28.f,60.f,240.f,12.f);
         sectionTitle(g,"AIR",540.f,60.f,150.f,12.f);
         sectionTitle(g,"ENGINE & ROUTING",28.f,262.f,300.f,12.f);
-        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawFittedText("Bed AUTO follows the scene; OFF mutes the bed. AUTO AMBIENCE fades the environment after the voice and room tail. Turn it off for continuous sound.",
-                         28,204,480,30,juce::Justification::topLeft,2);
-        g.drawFittedText("Temperature and humidity set air absorption and sound speed.",540,204,210,30,juce::Justification::topLeft,2);
+        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(12.f)));
+        g.drawText("AUTO = scene bed  /  OFF = muted",28,195,480,17,juce::Justification::centredLeft);
+        g.drawText("Auto Ambience fades after the voice and room tail.",28,213,480,17,juce::Justification::centredLeft);
+        g.drawFittedText("Temperature & humidity shape air absorption.",540,195,210,36,juce::Justification::topLeft,2);
         const char* captions[4] {"OCCLUSION MATERIAL","MIC STEREO PATTERN","LIMITER QUALITY","REVERB ENGINE"};
         const int xs[4] {28,210,392,574};
         for(int i=0;i<4;++i) g.drawText(captions[i],xs[i],290,170,12,juce::Justification::centredLeft);
-        g.drawFittedText("REVERB ENGINE: HD uses 16 lines for a smoother tail (more CPU). LIMITER QUALITY: Eco uses less CPU, latency is the same. "
-                         "LOCK SEED restarts the ambience from SEED when playback starts.",
-                         392,384,350,64,juce::Justification::topLeft,5);
+        g.setColour(Theme::bone);g.setFont(titleFont(12.f));
+        g.drawText("ENGINE NOTES",392,381,340,17,juce::Justification::centredLeft);
+        g.setColour(Theme::muted);g.setFont(captionFont(12.f));
+        g.drawText("HD: smoother 16-line tail / higher CPU",392,404,350,16,juce::Justification::centredLeft);
+        g.drawText("Eco: lower CPU / same latency",392,421,350,16,juce::Justification::centredLeft);
+        g.drawText("Lock Seed: repeatable ambience on playback",392,438,350,16,juce::Justification::centredLeft);
     }
 
     void resized() override {
@@ -100,7 +103,7 @@ private:
         k.slider.setTooltip(tip);
         k.label.setText(title,juce::dontSendNotification);
         k.label.setJustificationType(juce::Justification::centred);
-        k.label.setFont(juce::Font(juce::FontOptions(9.6f)));
+        k.label.setFont(juce::Font(juce::FontOptions(11.f)));
         k.label.setColour(juce::Label::textColourId,Theme::muted);
         addAndMakeVisible(k.slider);addAndMakeVisible(k.label);
         sliderAttachments.emplace_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor.parameters,id,k.slider));
