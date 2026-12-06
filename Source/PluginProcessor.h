@@ -29,6 +29,7 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*,int) override;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    void restoreParameterState(juce::ValueTree state);
     juce::AudioProcessorValueTreeState parameters;
     // Non-automatable editor state and future custom scene documents.
     juce::ValueTree editorState {"EditorState"};

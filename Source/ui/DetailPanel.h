@@ -44,6 +44,7 @@ public:
         setupToggle(bypassEffort,"BYPASS EFFORT TIMBRE","bypassEffort","Keep the Effort slider's level/distance behaviour but skip its timbre changes.");
         setupToggle(walkSync,"WALK SYNC","walkSync","Follow the host's beat position. Off: free-running from playback start.");
         setupToggle(duck,"DUCK AMB UNDER VOICE","ambienceDuck","Lower ambience while the voice is loud.");
+        setupToggle(autoAmbience,"AUTO AMBIENCE","autoAmbience","On: ambience follows input and room decay, then fades to silence. Off: continuous environmental sound. Reverb tails are unchanged.");
         setupToggle(lockSeed,"LOCK SEED","seedLock","Restart the ambience from the seed every time playback starts, so every pass and render is identical.");
         closeButton.setButtonText("CLOSE");
         addAndMakeVisible(closeButton);
@@ -58,11 +59,11 @@ public:
         panel(g,{16.f,52.f,500.f,190.f},8.f);
         panel(g,{528.f,52.f,230.f,190.f},8.f);
         panel(g,{16.f,254.f,742.f,222.f},8.f);
-        sectionTitle(g,"AMBIENCE BEDS",28.f,60.f,300.f,12.f);
+        sectionTitle(g,"AMBIENCE BEDS",28.f,60.f,240.f,12.f);
         sectionTitle(g,"AIR",540.f,60.f,150.f,12.f);
         sectionTitle(g,"ENGINE & ROUTING",28.f,262.f,300.f,12.f);
         g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawFittedText("AUTO follows the scene. Turn a bed up to add it to any space, down to trim it; OFF mutes it. Master level is the AMBIENCE knob.",
+        g.drawFittedText("Bed AUTO follows the scene; OFF mutes the bed. AUTO AMBIENCE fades the environment after the voice and room tail. Turn it off for continuous sound.",
                          28,204,480,30,juce::Justification::topLeft,2);
         g.drawFittedText("Temperature and humidity set air absorption and sound speed.",540,204,210,30,juce::Justification::topLeft,2);
         const char* captions[4] {"OCCLUSION MATERIAL","MIC STEREO PATTERN","LIMITER QUALITY","REVERB ENGINE"};
@@ -75,6 +76,7 @@ public:
 
     void resized() override {
         closeButton.setBounds(getWidth()-92,12,76,26);
+        autoAmbience.setBounds(322,54,178,26);
         for(std::size_t i=0;i<beds.size();++i) place(beds[i],28+static_cast<int>(i)*60,86,58);
         for(std::size_t i=0;i<air.size();++i) place(air[i],538+static_cast<int>(i)*72,86,68);
         occlusion.setBounds(28,304,170,28);micStereo.setBounds(210,304,170,28);
@@ -94,7 +96,7 @@ private:
     }
     void setupKnob(Knob& k,const char* title,const juce::String& id,Kind kind,const char* tip) {
         k.slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        k.slider.setTextBoxStyle(juce::Slider::TextBoxBelow,false,64,16);
+        k.slider.setTextBoxStyle(juce::Slider::TextBoxBelow,false,56,16);
         k.slider.setTooltip(tip);
         k.label.setText(title,juce::dontSendNotification);
         k.label.setJustificationType(juce::Justification::centred);
@@ -150,7 +152,7 @@ private:
     std::array<Knob,3> air;
     Knob seed,walkScale,matchAmount;
     juce::ComboBox occlusion,micStereo,quality,reverbEngine;
-    juce::ToggleButton delta,bypassEffort,walkSync,duck,lockSeed;
+    juce::ToggleButton delta,bypassEffort,walkSync,duck,lockSeed,autoAmbience;
     juce::TextButton closeButton;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> boxAttachments;

@@ -527,7 +527,7 @@ private:
     void loadUserPreset(const juce::File& file) {
         if(auto xml=juce::XmlDocument::parse(file)) {
             if(xml->hasTagName(processor.parameters.state.getType())) {
-                processor.parameters.replaceState(juce::ValueTree::fromXml(*xml));
+                processor.restoreParameterState(juce::ValueTree::fromXml(*xml));
                 processor.editorState.setProperty("preset",file.getFileNameWithoutExtension(),nullptr);
             }
         }
