@@ -45,8 +45,62 @@ static bool captureEmblem(SkellAfarAudioProcessorEditor& editor,SkellAfarAudioPr
     return before.isEquivalentTo(processor.parameters.copyState());
 }
 
+// Real processor, not SceneDSP alone: host state, legacy migration, PDC and reinitialisation.
+static bool verifyProcessorContract() {
+    SkellAfarAudioProcessor source, restored;
+    const auto set=[](SkellAfarAudioProcessor& p,const char* id,float value) {
+        if(auto* par=p.parameters.getParameter(id)) par->setValueNotifyingHost(par->convertTo0to1(value));
+    };
+    if(source.parameters.getRawParameterValue("autoAmbience")->load()!=1.f) return false;
+    set(source,"space",12.f);set(source,"distance",48.f);set(source,"size",1.7f);
+    set(source,"reverbEngine",2.f);set(source,"power",0.f);
+    source.editorState.setProperty("scale",1.25,nullptr);
+    juce::MemoryBlock state;source.getStateInformation(state);
+    restored.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
+    for(auto* parameter:source.getParameters()) {
+        const auto* ranged=dynamic_cast<const juce::RangedAudioParameter*>(parameter);
+        if(!ranged)return false;
+        const auto* other=restored.parameters.getParameter(ranged->getParameterID());
+        if(!other||std::abs(parameter->getValue()-other->getValue())>1.e-5f)return false;
+    }
+    if(static_cast<double>(restored.editorState.getProperty("scale"))!=1.25)return false;
+    auto legacy=source.parameters.copyState();
+    legacy.removeChild(legacy.getChildWithProperty("id","autoAmbience"),nullptr);
+    restored.restoreParameterState(legacy);
+    if(restored.parameters.getRawParameterValue("autoAmbience")->load()!=0.f)return false;
+    restored.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
+    if(restored.parameters.getRawParameterValue("autoAmbience")->load()!=1.f || restored.getTailLengthSeconds()<13.6)return false;
+    juce::MidiBuffer midi;
+    for(int rate:{44100,48000,96000,192000})for(int inputs:{1,2})for(int outputs:{1,2}) {
+        if(inputs>outputs)continue;
+        juce::AudioProcessor::BusesLayout layout;
+        layout.inputBuses.add(inputs==1?juce::AudioChannelSet::mono():juce::AudioChannelSet::stereo());
+        layout.outputBuses.add(outputs==1?juce::AudioChannelSet::mono():juce::AudioChannelSet::stereo());
+        if(!restored.setBusesLayout(layout))return false;
+        restored.prepareToPlay(rate,512);
+        const int latency=restored.getLatencySamples();
+        if(latency!=std::max(48,static_cast<int>(rate*.003)))return false;
+        int offset=0;
+        for(int block:{0,1,31,127,512,257,512}) {
+            juce::AudioBuffer<float> buffer(outputs,block);buffer.clear();
+            if(offset==0&&block>0){buffer.setSample(0,0,.125f);if(inputs==2)buffer.setSample(1,0,-.0625f);}
+            restored.processBlock(buffer,midi);
+            for(int ch=0;ch<outputs;++ch)for(int i=0;i<block;++i) {
+                const float expected=offset+i==latency?(ch==1&&inputs==2?-.0625f:.125f):0.f;
+                if(!std::isfinite(buffer.getSample(ch,i))||std::abs(buffer.getSample(ch,i)-expected)>1.e-6f)return false;
+            }
+            offset+=block;
+        }
+        restored.releaseResources();
+    }
+    std::puts("PASS: native processor state, legacy ambience, 12 bus/rate layouts, variable blocks and PDC");
+    return true;
+}
+
 int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
+    if(!verifyProcessorContract()) {std::fputs("Afar native processor contract FAILED\n",stderr);return 4;}
+    if(argc>1&&juce::String(argv[1])=="--processor-only")return 0;
     const auto path = juce::File::getCurrentWorkingDirectory().getChildFile(
         argc >= 3 && juce::String(argv[1])=="--output"
             ? juce::String::fromUTF8(argv[2]) : "ui-tour-screenshots");

@@ -464,7 +464,8 @@ public:
         const int target=std::clamp(p.reverbEngine,0,2);
         if(target!=activeEngine && fadeLeft==0) {
             prevEngine=activeEngine; activeEngine=target; fadeLeft=fadeLen;
-            resetEngine(activeEngine); applyLateParams(activeEngine);
+            // Inactive engines are already cleared by reset() or at the end of their last fade.
+            applyLateParams(activeEngine);
         }
         auto out=runEngine(activeEngine,x);
         if(fadeLeft>0) {

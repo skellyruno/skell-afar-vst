@@ -24,6 +24,7 @@ jobs:
           cmake -S . -B build -DSKELL_AFAR_HEADLESS_ONLY=ON
           -DSKELL_AFAR_REAL_SKELLCORE_DIR=$GITHUB_WORKSPACE/../skellcore/SkellCore
           -DCMAKE_BUILD_TYPE=Release
+          -DSKELL_AFAR_CUBIC_PROPAGATION=${{ github.event_name == 'pull_request' && github.head_ref == 'feature/spatial-cubic-propagation-r8' && 'ON' || 'OFF' }}
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
@@ -32,14 +33,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          baseline=29d0e1c0407f153543e9250a446b71edcf0272d7
+          baseline=464faec84b0afa92a0114ff7b0dc97d3ddba3027
           git fetch --no-tags --depth=1 origin "$baseline"
           mkdir -p /tmp/afar-baseline/tests
           git archive "$baseline" Source/dsp | tar -x -C /tmp/afar-baseline
           cp tests/benchmark_scene.cpp /tmp/afar-baseline/tests/
           core="$GITHUB_WORKSPACE/../skellcore/SkellCore/include"
-          g++ -std=c++17 -O3 -DNDEBUG -I"$core" /tmp/afar-baseline/tests/benchmark_scene.cpp -o /tmp/afar-bench-before
-          g++ -std=c++17 -O3 -DNDEBUG -I"$core" tests/benchmark_scene.cpp -o /tmp/afar-bench-after
+          git -C "$GITHUB_WORKSPACE/../skellcore" worktree add --detach /tmp/afar-core-before e972e49ef93e021a3993110a0a9603d9774e9def
+          g++ -std=c++17 -O3 -DNDEBUG -DSKELL_AFAR_WITH_CUBIC_PROPAGATION=1 -I/tmp/afar-core-before/SkellCore/include /tmp/afar-baseline/tests/benchmark_scene.cpp -o /tmp/afar-bench-before
+          g++ -std=c++17 -O3 -DNDEBUG -DSKELL_AFAR_WITH_CUBIC_PROPAGATION=1 -I"$core" tests/benchmark_scene.cpp -o /tmp/afar-bench-after
           lscpu | head -25
           echo "BASELINE $baseline"
           /tmp/afar-bench-before | tee /tmp/afar-before.csv

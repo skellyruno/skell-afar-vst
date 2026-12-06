@@ -19,7 +19,8 @@ public:
     bool acceptsMidi() const override {return false;}
     bool producesMidi() const override {return false;}
     bool isMidiEffect() const override {return false;}
-    double getTailLengthSeconds() const override {return 7.0;}
+    // Largest factory RT60 is 6.8 s at 2x size, plus propagation/echo and ambience release.
+    double getTailLengthSeconds() const override {return 19.0;}
     int getNumPrograms() override {return 1;}
     int getCurrentProgram() override {return 0;}
     void setCurrentProgram(int) override {}

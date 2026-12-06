@@ -97,7 +97,7 @@ void SkellAfarAudioProcessor::prepareToPlay(double sr,int) {
     distanceSmooth.setCurrentAndTargetValue(get("distance"));
     mixSmooth.setCurrentAndTargetValue(get("mix"));
     bypassSmooth.setCurrentAndTargetValue(get("power")>.5f ? 0.f:1.f);
-    walkMotion.prepare(sr); lastScene=-1;
+    walkMotion.prepare(sr); lastScene=-1; wasPlaying=false;
 }
 void SkellAfarAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer&) {
     juce::ScopedNoDenormals denormals;
