@@ -1,0 +1,38 @@
+name: Afar exact offline Quick4 source cache
+on:
+  push:
+    branches: [qa/quick4-offline-source-cache-20261205]
+jobs:
+  cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 13f8dfd8bc1eeadc6affcd5a9c23da89c226c57b
+          path: plugin
+      - uses: actions/checkout@v6
+        with:
+          repository: skellyruno/skellcore-vst-template
+          ref: e972e49ef93e021a3993110a0a9603d9774e9def
+          path: core
+      - name: Archive exact tracked sources only
+        run: |
+          set -eu
+          mkdir -p cache/plugin cache/core
+          git -C plugin archive HEAD | tar -x -C cache/plugin
+          git -C core archive HEAD | tar -x -C cache/core
+          git -C plugin rev-parse HEAD > cache/PLUGIN_COMMIT
+          git -C core rev-parse HEAD > cache/CORE_COMMIT
+          test "$(cat cache/PLUGIN_COMMIT)" = "13f8dfd8bc1eeadc6affcd5a9c23da89c226c57b"
+          test "$(cat cache/CORE_COMMIT)" = "e972e49ef93e021a3993110a0a9603d9774e9def"
+          tar -C cache -czf afar-offline-sources.tar.gz .
+          sha256sum afar-offline-sources.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Afar-exact-offline-sources-13f8dfd
+          path: |
+            afar-offline-sources.tar.gz
+            SHA256SUMS
+          retention-days: 14
+          if-no-files-found: error
