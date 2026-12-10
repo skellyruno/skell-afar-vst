@@ -3,6 +3,10 @@
 #include "RoomCharacter.h"
 #include "BandFDN.h"
 #include "ThroatTexture.h"
+#include "AmbienceActivity.h"
+#if defined(SKELL_AFAR_WITH_CUBIC_PROPAGATION)
+#include "shared/SkellNative/CubicRingTap.h"
+#endif
 #include <SkellCore/Core.h>
 #include <array>
 #include <vector>
@@ -36,6 +40,9 @@ public:
     void push(float v) noexcept { data[write] = sanitize(v); }
     float tap(float delaySamples) const noexcept {
         if (data.empty()) return 0.f;
+#if defined(SKELL_AFAR_WITH_CUBIC_PROPAGATION)
+        return skellnative::spatial::cubicRingTap(data.data(), data.size(), write, delaySamples);
+#else
         // Split the delay before addressing the ring: subtracting it from a large
         // floating-point write cursor quantizes even short fractional taps.
         const float delay = std::clamp(std::isfinite(delaySamples) ? delaySamples : 0.f,
@@ -45,6 +52,7 @@ public:
         const auto i = write >= whole ? write - whole : data.size() - (whole - write);
         const auto j = i == 0 ? data.size() - 1 : i - 1;
         return data[i] * (1.f-frac) + data[j]*frac;
+#endif
     }
     void advance() noexcept { if (++write == data.size()) write=0; }
 private:
@@ -59,6 +67,7 @@ struct SceneControls {
     int reverbEngine=0;   // 0 = Standard (SkellCore 4-line), 1 = Dense (8-line), 2 = HD (16-line)
     int scene=5, recordedAs=2, occlusionType=0, micType=7, micStereo=0;
     bool removeDelay = true, bypassEffort=false, muteAmbience=false, ambienceDuck=false, delta=false;
+    bool autoAmbience=false; // legacy DSP callers retain continuous beds; new plugin instances opt in
     // Bed trims in dB: -20 == scene default ("AUTO"), -60 == off, up to +12.
     float levelMatch = 0.f;   // 0..1 amount of loudness matching of the voice+room field to the dry input
     std::array<float, 8> beds {-20.f,-20.f,-20.f,-20.f,-20.f,-20.f,-20.f,-20.f};
@@ -82,6 +91,7 @@ public:
         fadeLeft=0; activeEngine=prevEngine=0;
         character.prepare(sr);
         ambDelay.prepare(static_cast<std::size_t>(sr*.03)+8);
+        ambienceActivity.prepare(sr);
         lmPole=static_cast<float>(1.0-std::exp(-1.0/(sr*.30)));
         lmUp=static_cast<float>(1.0-std::exp(-1.0/(sr*.35)));
         lmDown=static_cast<float>(1.0-std::exp(-1.0/(sr*.06)));
@@ -140,7 +150,7 @@ public:
         earlyGainSmoothed=earlyGainTarget=0.f;
         echoTapSmoothed={0.f,0.f,0.f};echoTapTargets=echoTapSmoothed;
         lastDrr=lastDrrTarget=0.f;
-        restartAmbience();bedTarget={};
+        restartAmbience();bedTarget={}; ambienceActivity.reset();
         presLow={};presHigh={};presSumLow={};presSumHigh={};presenceTarget=presenceSmoothed=0.f;
     }
     int latencySamples() const noexcept { return limiter.latencySamples(); }
@@ -350,7 +360,7 @@ public:
         }
         // Shared 4-line SkellCore FDN, used as the first live diffusion stage.
         const auto late = lateField(arrivalBlend==0.f ? shaped : .5f*(exc[0]+exc[channels-1]),p);
-        const float ambient=makeAmbience(p);
+        const float generatedAmbience=makeAmbience(p);
         const float lateGain=diffuseSmoothed;
         const float voiceBoost=1.f;
         const float diffuseL=late[0]*lateGain;
@@ -390,6 +400,9 @@ public:
                 applied=std::min(lmGain,std::sqrt(lmInHold/(lmOutPre+1.0e-12f)));
             voiceL*=applied; voiceR*=applied;
         }
+        const float inputPeak=std::max(std::abs(input.left),std::abs(input.right));
+        const float roomPeak=std::max(std::abs(voiceL),std::abs(voiceR));
+        const float ambient=generatedAmbience*ambienceActivity.next(p.autoAmbience,inputPeak,roomPeak);
         // Decorrelate the (mono) ambience bed into the right channel with a short delay.
         ambDelay.push(ambient);
         const float ambientR=ambDelay.tap(static_cast<float>(sr*.0127));
@@ -451,7 +464,8 @@ public:
         const int target=std::clamp(p.reverbEngine,0,2);
         if(target!=activeEngine && fadeLeft==0) {
             prevEngine=activeEngine; activeEngine=target; fadeLeft=fadeLen;
-            resetEngine(activeEngine); applyLateParams(activeEngine);
+            // Inactive engines are already cleared by reset() or at the end of their last fade.
+            applyLateParams(activeEngine);
         }
         auto out=runEngine(activeEngine,x);
         if(fadeLeft>0) {
@@ -582,6 +596,7 @@ private:
     float dripPhase=0.f,dripLevel=0.f,dripHz=1200.f;
     RoomCharacter character;
     DelayLine ambDelay;
+    AmbienceActivity ambienceActivity;
     float echoGateTarget=0.f,echoGateSmoothed=0.f;
     float lmInFast=0.f,lmInHold=0.f,lmOutPre=0.f,lmFastPole=.004f,lmHoldDecay=.9999f;
     float lmIn=0.f,lmOut=0.f,lmGain=1.f,lmTarget=1.f,lmPole=.0001f,lmUp=.0001f,lmDown=.0005f;

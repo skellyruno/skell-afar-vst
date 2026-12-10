@@ -77,6 +77,8 @@ Layout SkellAfarAudioProcessor::createLayout() {
     b(l,"seedLock","Lock Seed",true);
     b(l,"ambienceDuck","Ambience Duck",false);
     b(l,"muteAmbience","Mute Ambience",false);
+    // Append only; retain all existing parameter IDs and order.
+    l.add(std::make_unique<juce::AudioParameterBool>(ID{"autoAmbience",2},"Auto Ambience",true));
     return l;
 }
 bool SkellAfarAudioProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
@@ -95,7 +97,7 @@ void SkellAfarAudioProcessor::prepareToPlay(double sr,int) {
     distanceSmooth.setCurrentAndTargetValue(get("distance"));
     mixSmooth.setCurrentAndTargetValue(get("mix"));
     bypassSmooth.setCurrentAndTargetValue(get("power")>.5f ? 0.f:1.f);
-    walkMotion.prepare(sr); lastScene=-1;
+    walkMotion.prepare(sr); lastScene=-1; wasPlaying=false;
 }
 void SkellAfarAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce::MidiBuffer&) {
     juce::ScopedNoDenormals denormals;
@@ -119,6 +121,7 @@ void SkellAfarAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce
     s.removeDelay=get("removeDelay")>.5f;s.bypassEffort=get("bypassEffort")>.5f;
     s.reverbEngine=static_cast<int>(get("reverbEngine"));
     s.ambienceDuck=get("ambienceDuck")>.5f;s.muteAmbience=get("muteAmbience")>.5f;
+    s.autoAmbience=get("autoAmbience")>.5f;
     s.delta=get("delta")>.5f;
     constexpr const char* bedIDs[] {"bed1_level","bed2_level","bed3_level","bed4_level",
                                     "bed5_level","bed6_level","bed7_level","bed8_level"};
@@ -169,6 +172,7 @@ void SkellAfarAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce
     meterDrr.store(engine.directReverb(),std::memory_order_relaxed);
     meterDistance.store(s.distance,std::memory_order_relaxed);
     meterEffort.store(s.effort,std::memory_order_relaxed);
+    meterBlockSequence.fetch_add(1,std::memory_order_release);
 }
 juce::AudioProcessorEditor* SkellAfarAudioProcessor::createEditor() {return new SkellAfarAudioProcessorEditor(*this);}
 void SkellAfarAudioProcessor::getStateInformation(juce::MemoryBlock& out) {
@@ -182,7 +186,19 @@ void SkellAfarAudioProcessor::setStateInformation(const void* data,int size) {
         auto state=juce::ValueTree::fromXml(*xml);
         auto ui=state.getChildWithName("EditorState");
         if(ui.isValid()) {editorState=ui.createCopy();state.removeChild(ui,nullptr);}
-        parameters.replaceState(state);
+        restoreParameterState(state);
     }
+}
+void SkellAfarAudioProcessor::restoreParameterState(juce::ValueTree state) {
+    // Older projects and user presets have no Auto Ambience parameter. They
+    // must retain their original continuous ambience, even if loaded into a
+    // new instance or after a different preset.
+    if(!state.getChildWithProperty("id","autoAmbience").isValid()) {
+        juce::ValueTree legacy("PARAM");
+        legacy.setProperty("id","autoAmbience",nullptr);
+        legacy.setProperty("value",0.f,nullptr);
+        state.addChild(legacy,-1,nullptr);
+    }
+    parameters.replaceState(state);
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {return new SkellAfarAudioProcessor();}

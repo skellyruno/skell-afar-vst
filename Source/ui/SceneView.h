@@ -1,6 +1,7 @@
 #pragma once
 #include "Theme.h"
 #include "Backdrops.h"
+#include "RecentAudioBlock.h"
 #include "../PluginProcessor.h"
 #include <algorithm>
 #include <cmath>
@@ -12,9 +13,14 @@ namespace afar::ui {
 // The per-scene backdrop is rendered once into a cached image at physical-pixel density.
 class SceneView final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
-    explicit SceneView(SkellAfarAudioProcessor& p):processor(p) {
+    explicit SceneView(SkellAfarAudioProcessor& p)
+        : processor(p),blocks(p.meterBlockSequence.load(std::memory_order_acquire)) {
         startTimerHz(30);setMouseCursor(juce::MouseCursor::DraggingHandCursor);
         setTooltip("Drag the skeleton: up/down moves it back and forward (distance), left/right turns it away (angle).");
+    }
+    void visibilityChanged() override {
+        blocks.reset(processor.meterBlockSequence.load(std::memory_order_acquire));
+        lastTick=-1.0;
     }
     void resized() override {backdropScene=-1;previousBackdrop={};sceneFade=1.f;}
     void paint(juce::Graphics& g) override {
@@ -24,7 +30,7 @@ public:
         const auto& s=getSpace(scene);
         const auto art=artArea();
         sectionTitle(g,juce::String(s.name).toUpperCase(),14.f,10.f,b.getWidth()-120.f,16.f);
-        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(11.f)));
+        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(12.5f)));
         g.drawText(s.description,24.f,31.f,b.getWidth()-120.f,14.f,juce::Justification::centredLeft);
         const char* cat=s.category==Category::Underground?"UNDERGROUND":s.category==Category::Outdoor?"OUTDOOR":"INDOOR";
         const juce::Rectangle<float> pill(b.getRight()-104.f,12.f,90.f,17.f);
@@ -44,7 +50,7 @@ public:
                 g.setOpacity(sceneFade);g.drawImage(backdrop,art);g.setOpacity(1.f);
             } else g.drawImage(backdrop,art);
         }
-        for(int i=0;i<16;++i) {   // drifting dust motes
+        for(int i=0;i<10;++i) {   // drifting dust motes
             const float sp=.25f+.75f*hash01(i,3);
             const float px=art.getX()+art.getWidth()*std::fmod(hash01(i,1)+drift*sp,1.f);
             const float py=art.getY()+art.getHeight()*(.10f+.80f*hash01(i,2))+3.f*std::sin(drift*9.f*sp+static_cast<float>(i));
@@ -52,37 +58,42 @@ public:
             g.fillEllipse(px-1.f,py-1.f,2.f*sp+1.f,2.f*sp+1.f);
         }
         const auto& pv=processor.parameters;
-        const float d=std::max(.05f,processor.meterDistance.load(std::memory_order_relaxed));
+        const bool live=blocks.isLive(processor.meterBlockSequence.load(std::memory_order_acquire),
+                                      juce::Time::getMillisecondCounterHiRes());
+        const float d=std::max(.05f,live?processor.meterDistance.load(std::memory_order_relaxed):pv.getRawParameterValue("distance")->load());
         const float dn=distanceNormalized(d);
         const float angle=std::clamp(pv.getRawParameterValue("angle")->load(),0.f,180.f);
         const float effort=std::clamp(pv.getRawParameterValue("effort")->load(),0.f,1.f);
-        const float level=std::clamp(processor.meterPeak.load(std::memory_order_relaxed),0.f,1.f);
+        const float level=live?std::clamp(processor.meterPeak.load(std::memory_order_relaxed),0.f,1.f):0.f;
         const float cx=art.getCentreX();
         // Subtle distance haze keeps the foreground and horizon separated.
         juce::ColourGradient haze(tint.withAlpha(.065f),cx,art.getY()+art.getHeight()*.43f,
                                   tint.withAlpha(0.f),cx,art.getBottom(),false);
         g.setGradientFill(haze);g.fillRect(art.withTrimmedTop(art.getHeight()*.43f));
         // ---- ground rings: how far each distance is on the stage
-        g.setFont(juce::Font(juce::FontOptions(9.f)));
+        g.setFont(juce::Font(juce::FontOptions(11.f)));
+        const bool wideStage=art.getWidth()>700.f;
         for(const float m:{.3f,1.f,3.f,10.f,30.f,100.f}) {
+            // Simple mode uses fewer depth guides; the live distance remains in the control below.
+            if(wideStage && (m==1.f || m==10.f || m==30.f)) continue;
             const float dm=distanceNormalized(m),sc=scaleFor(dm),y=footYFor(dm);
             const float rw=art.getWidth()*(.18f+.30f*sc);
-            g.setColour(Theme::green.withAlpha(.05f+.09f*sc));
+            g.setColour(Theme::green.withAlpha(.025f+.055f*sc));
             g.drawEllipse(cx-rw,y-4.f*sc-1.f,rw*2.f,8.f*sc+2.f,1.f);
-            g.setColour(Theme::muted.withAlpha(.40f+.35f*sc));
+            g.setColour(Theme::muted.withAlpha(.88f+.10f*sc));
             g.drawText(m<1.f?juce::String("0.3 m"):juce::String(static_cast<int>(m))+" m",cx+rw-34.f,y-6.f,34.f,11.f,juce::Justification::centredRight);
         }
         // ---- skeleton
         const float side=lateralSign*(angle/180.f)*art.getWidth()*.40f;
         const float unit=std::clamp(std::pow(art.getHeight()/228.f,1.4f),.8f,2.2f);   // the skeleton grows with the stage (SIMPLE mode)
-        const float sx=cx+side,foot=footYFor(dn),sc=scaleFor(dn)*unit;
+        const float sx=cx+side,foot=footYFor(dn),sc=std::min(scaleFor(dn)*unit*1.64f,(foot-art.getY()-8.f)/112.f);
         const float micX=cx,micY=art.getBottom()-9.f;
-        const float hx=sx,hy=foot-92.f*sc;
+        const float hx=sx,hy=foot-84.f*sc;
         g.setColour(Theme::green.withAlpha(.22f));g.drawLine(hx,hy,micX,micY-14.f,1.3f);   // direct path
         for(int i=0;i<3;++i) {   // voice waves leaving the mouth
             const float progress=std::fmod(pulsePhase+static_cast<float>(i)/3.f,1.f);
             const float rr=(6.f+progress*60.f)*(.55f+.45f*sc);
-            g.setColour(Theme::green.withAlpha((.18f+.20f*level)*(1.f-progress)));
+            g.setColour(Theme::green.withAlpha((.035f+.36f*level)*(1.f-progress)));
             g.drawEllipse(hx-rr,hy+2.f*sc-rr,rr*2.f,rr*2.f,1.1f);
         }
         drawSkeleton(g,sx,foot,sc,angle*pi/180.f,walkPhase,moveAmt,effort,level,std::sin(breathPhase));
@@ -139,9 +150,9 @@ private:
     static void chip(juce::Graphics& g,float x,float y,const juce::String& label,const juce::String& value) {
         const juce::Rectangle<float> r(x,y,104.f,22.f);
         inset(g,r,6.f);
-        g.setColour(Theme::faint);g.setFont(titleFont(8.5f));
+        g.setColour(Theme::muted);g.setFont(titleFont(10.f));
         g.drawText(label,r.withTrimmedLeft(8.f),juce::Justification::centredLeft);
-        g.setColour(Theme::bone);g.setFont(titleFont(11.f));
+        g.setColour(Theme::bone);g.setFont(titleFont(12.f));
         g.drawText(value,r.withTrimmedRight(8.f),juce::Justification::centredRight);
     }
     void drag(const juce::MouseEvent& e) {
@@ -155,7 +166,8 @@ private:
         if(auto* p=processor.parameters.getParameter("angle"))
             p->setValueNotifyingHost(p->convertTo0to1(std::clamp(std::abs(rel),0.f,1.f)*180.f));
     }
-    // Walking skeleton, feet at footY, ~100 units tall at s = 1. Bones are tapered shafts with joint heads, lit from the
+public:
+    // Shared stage/miniature renderer. Walking skeleton, feet at footY, ~100 units tall at s = 1. Bones are tapered shafts with joint heads, lit from the
     // upper left; the skull has modelled sockets that glow with the output level and a mandible that drops with the voice.
     static void drawSkeleton(juce::Graphics& g,float cx,float footY,float s,float turn,float phase,float walk,
                              float effort,float level,float breath) {
@@ -177,7 +189,7 @@ private:
             g.setColour(shade.withAlpha(.35f));g.drawEllipse(x0-a*1.45f,y0-a*1.45f,a*2.9f,a*2.9f,.6f);g.drawEllipse(x1-b*1.45f,y1-b*1.45f,b*2.9f,b*2.9f,.6f);
         };
         // contact shadow and a soft aura that breathes with the voice
-        glow(g,cx,footY,30.f*s,juce::Colours::black,2.6f);
+        for(int i=0;i<4;++i){const float f=1.f+i*.32f;g.setColour(juce::Colours::black.withAlpha(.13f));g.fillEllipse(cx-13.f*s*f,footY-3.f*s*f,26.f*s*f,6.f*s*f);}
         const float bob=std::abs(std::sin(phase))*2.5f*s*walk;
         const float hipY=footY-46.f*s-bob,shY=footY-76.f*s-bob+breath*.6f*s,headY=footY-92.f*s-bob;
         glow(g,cx,(hipY+shY)*.5f,46.f*s,Theme::green,.55f+1.4f*level);
@@ -230,7 +242,7 @@ private:
             const float y=shY-(1.5f+static_cast<float>(i)*2.6f)*s;g.setColour(hi);g.fillRoundedRectangle(cx-1.5f*s,y-1.1f*s,3.f*s,2.2f*s,.9f*s);
         }
         // ---- skull, drawn larger than the body scale so it stays readable when far away
-        const float k=s*1.2f;
+        const float k=s*1.13f;
         const float jaw=std::clamp(effort*.45f+level*.9f,0.f,1.f);
         juce::Path skull;
         skull.startNewSubPath(cx-9.4f*k*ts,headY+1.5f*k);
@@ -239,7 +251,7 @@ private:
         skull.cubicTo(cx+9.f*k*ts,headY+4.f*k,cx+7.f*k*ts,headY+5.f*k,cx+6.4f*k*ts,headY+7.f*k);
         skull.lineTo(cx+4.2f*k*ts,headY+8.6f*k);skull.lineTo(cx-4.2f*k*ts,headY+8.6f*k);skull.lineTo(cx-6.4f*k*ts,headY+7.f*k);
         skull.cubicTo(cx-7.f*k*ts,headY+5.f*k,cx-9.f*k*ts,headY+4.f*k,cx-9.4f*k*ts,headY+1.5f*k);skull.closeSubPath();
-        glow(g,cx,headY-1.f*k,17.f*k,Theme::green,.8f+1.6f*level);
+        glow(g,cx,headY-1.f*k,17.f*k,Theme::green,.35f+1.2f*level);
         juce::ColourGradient cranium(juce::Colour(0xfffaf8ee),cx-6.f*k,headY-10.f*k,juce::Colour(0xffb4af9b),cx+5.f*k,headY+9.f*k,false);
         g.setGradientFill(cranium);g.fillPath(skull);
         g.setColour(shade.withAlpha(.65f));g.strokePath(skull,juce::PathStrokeType(std::max(.7f,.9f*k)));
@@ -247,7 +259,7 @@ private:
             for(int sd=-1;sd<=1;sd+=2) {   // eye sockets with glowing pupils
                 const float ex=cx+static_cast<float>(sd)*4.1f*k*ts,ey=headY+.8f*k;
                 g.setColour(juce::Colour(0xff0a0c0b));g.fillEllipse(ex-2.9f*k*ts,ey-3.f*k,5.8f*k*ts,6.2f*k);
-                glow(g,ex,ey+.2f*k,5.2f*k,Theme::green,.6f+3.f*level);
+                glow(g,ex,ey+.2f*k,5.2f*k,Theme::green,.35f+2.f*level);
                 g.setColour(Theme::green.withAlpha(.35f+.65f*level));g.fillEllipse(ex-1.2f*k*ts,ey-1.1f*k,2.4f*k*ts,2.4f*k);
             }
             juce::Path nose;nose.addTriangle(cx-1.5f*k*ts,headY+5.2f*k,cx+1.5f*k*ts,headY+5.2f*k,cx,headY+2.6f*k);
@@ -266,12 +278,13 @@ private:
             g.setColour(mid);g.fillPath(man);g.setColour(shade.withAlpha(.55f));g.strokePath(man,juce::PathStrokeType(std::max(.6f,.7f*k)));
             for(int t2=-2;t2<=2;++t2) {g.setColour(hi);const float tx=cx+static_cast<float>(t2)*1.2f*k*ts;g.fillRoundedRectangle(tx-.5f*k*ts,headY+9.2f*k+drop-1.5f*k,1.f*k*ts,1.5f*k,.3f*k);}
         } else {
-            const float ex=cx+(std::sin(turn)>0.f?1.f:-1.f)*3.6f*k*ts;
-            g.setColour(juce::Colour(0xff0a0c0b));g.fillEllipse(ex-2.4f*k*ts,headY-2.f*k,4.8f*k*ts,5.6f*k);
-            glow(g,ex,headY+.6f*k,4.6f*k,Theme::green,.6f+3.f*level);
-            g.setColour(shade.withAlpha(.5f));g.drawLine(cx,headY-10.f*k,cx,headY-2.f*k,std::max(.6f,.7f*k));   // cranial seam
+            // A true rear view has no visible eye. At intermediate angles show a sliver of the orbit.
+            if(std::abs(turn)<2.35f){const float ex=cx+3.6f*k*ts;g.setColour(juce::Colour(0xff0a0c0b));g.fillEllipse(ex-1.8f*k*ts,headY-1.7f*k,3.6f*k*ts,4.9f*k);}
+            juce::Path seam;seam.startNewSubPath(cx,headY-10.f*k);seam.cubicTo(cx-1.1f*k,headY-7.5f*k,cx+1.1f*k,headY-4.f*k,cx,headY-1.f*k);
+            g.setColour(shade.withAlpha(.46f));g.strokePath(seam,juce::PathStrokeType(std::max(.45f,.55f*k)));
         }
     }
+private:
     void ensureBackdrop(int scene,float pixelScale) {
         const auto a=artArea();
         const float ps=std::max(1.f,std::round(pixelScale*4.f)/4.f);
@@ -286,6 +299,13 @@ private:
         juce::Graphics ig(backdrop);
         ig.addTransform(juce::AffineTransform::scale(ps));
         drawBackdrop(ig,scene,a.getWidth(),a.getHeight());
+        // Stage-only depth grading; the approved emblem retains its original painter.
+        const float wArt=a.getWidth(),hArt=a.getHeight(),horizon=hArt*.42f;
+        const auto tint=getSpace(scene).category==Category::Outdoor?juce::Colour(0xffb0d3bd):juce::Colour(0xffc0c9bb);
+        juce::ColourGradient air(tint.withAlpha(0.f),wArt*.5f,horizon-hArt*.18f,tint.withAlpha(.075f),wArt*.5f,horizon,false);
+        ig.setGradientFill(air);ig.fillRect(0.f,horizon-hArt*.18f,wArt,hArt*.18f);
+        juce::ColourGradient floor(tint.withAlpha(.075f),0.f,horizon,juce::Colours::black.withAlpha(.12f),0.f,hArt,false);
+        floor.addColour(.36,tint.withAlpha(0.f));ig.setGradientFill(floor);ig.fillRect(0.f,horizon,wArt,hArt-horizon);
         backdropScene=scene;
     }
     static float hash01(int i,int k) {
@@ -293,26 +313,44 @@ private:
         return v-std::floor(v);
     }
     void timerCallback() override {
-        if(!isShowing()) return;
+        if(!isShowing()) {lastTick=-1.0;return;}
+        const double now=juce::Time::getMillisecondCounterHiRes()*.001;
+        const float frames=lastTick<0.0?1.f:static_cast<float>(std::clamp((now-lastTick)*30.0,0.0,3.0));
+        lastTick=now;
         if(sceneFade<1.f) {
-            sceneFade=std::min(1.f,sceneFade+.125f);
+            sceneFade=std::min(1.f,sceneFade+.125f*frames);
             if(sceneFade>=1.f) previousBackdrop={};
         }
-        drift=std::fmod(drift+.004f,1000.f);
-        pulsePhase=std::fmod(pulsePhase+.016f+.025f*processor.meterEffort.load(std::memory_order_relaxed),1.f);
+        drift=std::fmod(drift+.004f*frames,1000.f);
+        const auto& pv=processor.parameters;
+        const bool live=blocks.isLive(processor.meterBlockSequence.load(std::memory_order_acquire),now*1000.0);
+        const float pulseEffort=live?processor.meterEffort.load(std::memory_order_relaxed):pv.getRawParameterValue("effort")->load();
+        pulsePhase=std::fmod(pulsePhase+(.016f+.025f*pulseEffort)*frames,1.f);
         // walking: animate while the (smoothed) distance is actually changing
-        const float d=std::max(.05f,processor.meterDistance.load(std::memory_order_relaxed));
+        const float d=std::max(.05f,live?processor.meterDistance.load(std::memory_order_relaxed):pv.getRawParameterValue("distance")->load());
         const float relChange=std::abs(d-lastDistance)/std::max(.05f,lastDistance);
         lastDistance=d;
-        moveAmt+=.15f*(std::clamp(relChange*60.f,0.f,1.f)-moveAmt);
-        walkPhase=std::fmod(walkPhase+moveAmt*.30f,2.f*pi);
-        breathPhase=std::fmod(breathPhase+.07f,2.f*pi);
-        repaint();
+        moveAmt+=(1.f-std::pow(.85f,frames))*(std::clamp(relChange*60.f/std::max(.5f,frames),0.f,1.f)-moveAmt);
+        walkPhase=std::fmod(walkPhase+moveAmt*.30f*frames,2.f*pi);
+        breathPhase=std::fmod(breathPhase+.07f*frames,2.f*pi);
+        const int scene=static_cast<int>(pv.getRawParameterValue("space")->load());
+        const float angle=pv.getRawParameterValue("angle")->load(),effort=pv.getRawParameterValue("effort")->load();
+        const float size=pv.getRawParameterValue("size")->load(),drr=processor.meterDrr.load(std::memory_order_relaxed);
+        const bool metaChanged=scene!=lastPaintScene||d!=lastPaintDistance||size!=lastPaintSize||std::abs(drr-lastPaintDrr)>=.05f;
+        const bool active=metaChanged||sceneFade<1.f||moveAmt>.015f||relChange>.0005f||(live&&processor.meterPeak.load(std::memory_order_relaxed)>.001f)||angle!=lastAngle||effort!=lastEffort;
+        lastAngle=angle;lastEffort=effort;
+        // Full rate for motion/audio; idle stage draws only every second tick.
+        if(metaChanged) {lastPaintScene=scene;lastPaintDistance=d;lastPaintSize=size;lastPaintDrr=drr;repaint();}
+        else {idlePhase=!idlePhase;if(active||idlePhase) repaint(artArea().getSmallestIntegerContainer().expanded(1));}
     }
     SkellAfarAudioProcessor& processor;
+    RecentAudioBlock blocks;
     float pulsePhase=0.f,drift=0.f,lateralSign=1.f,lastDistance=3.f,moveAmt=0.f,walkPhase=0.f,breathPhase=0.f;
     juce::Image backdrop,previousBackdrop;
     float sceneFade=1.f;
-    int backdropScene=-1;
+    int backdropScene=-1,lastPaintScene=-1;
+    bool idlePhase=false;
+    float lastPaintDistance=-1.f,lastPaintSize=-1.f,lastPaintDrr=-1000.f,lastAngle=-1.f,lastEffort=-1.f;
+    double lastTick=-1.0;
 };
 }

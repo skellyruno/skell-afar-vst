@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "ui/SimpleMode.h"
+#include "ui/GraveyardEmblem.h"
 #include <SkellCore/UI.h>
 #include "ui/DetailPanel.h"
 #include <BinaryData.h>
@@ -82,7 +83,7 @@ public:
         look=std::make_unique<afar::ui::AfarLookAndFeel>();
         setLookAndFeel(look.get());
         bg=juce::ImageFileFormat::loadFrom(BinaryData::bg_panel_png,static_cast<std::size_t>(BinaryData::bg_panel_pngSize));
-        logo=juce::ImageFileFormat::loadFrom(BinaryData::logo_skull_png,static_cast<std::size_t>(BinaryData::logo_skull_pngSize));
+        addAndMakeVisible(graveyardEmblem);
         addAndMakeVisible(browser);
         browser.onSelect=[this](int id){setParam(processor,"space",static_cast<float>(id));};
         browser.setSelectedSpace(static_cast<int>(processor.parameters.getRawParameterValue("space")->load()));
@@ -105,7 +106,7 @@ public:
         addAndMakeVisible(throatTexture);
         attach(throatTexture,"throatTexture");
         const char* ids[]={"angle","occlusionAmount","size","ambience","presenceHold","width","mix","output"};
-        const char* titles[]={"ANGLE","OCCLUSION","SIZE","AMBIENCE","PRESENCE","WIDTH","MIX","OUTPUT"};
+        const char* titles[]={"ANGLE","OCCL.","SIZE","AMB.","PRESENCE","WIDTH","MIX","OUTPUT"};
         const char* tips[]={"Voice direction: 0 degrees faces the mic, 180 faces away.",
             "How much of the selected material (see MORE) blocks the voice.",
             "Scales room dimensions and echo timing.",
@@ -114,11 +115,11 @@ public:
             "Stereo width of the processed signal.","Dry / wet balance.","Output gain before the final limiter."};
         for(int i=0;i<8;++i){
             knobs[static_cast<std::size_t>(i)].setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-            knobs[static_cast<std::size_t>(i)].setTextBoxStyle(juce::Slider::TextBoxBelow,false,63,16);
+            knobs[static_cast<std::size_t>(i)].setTextBoxStyle(juce::Slider::TextBoxBelow,false,49,18);
             knobs[static_cast<std::size_t>(i)].setTooltip(tips[i]);
             knobLabels[static_cast<std::size_t>(i)].setText(titles[i],juce::dontSendNotification);
             knobLabels[static_cast<std::size_t>(i)].setJustificationType(juce::Justification::centred);
-            knobLabels[static_cast<std::size_t>(i)].setFont(juce::Font(juce::FontOptions(9.6f)));
+            knobLabels[static_cast<std::size_t>(i)].setFont(afar::ui::captionFont(i==4?10.5f:11.5f));
             knobLabels[static_cast<std::size_t>(i)].setColour(juce::Label::textColourId,afar::ui::Theme::muted);
             addAndMakeVisible(knobs[static_cast<std::size_t>(i)]);
             addAndMakeVisible(knobLabels[static_cast<std::size_t>(i)]);
@@ -135,7 +136,7 @@ public:
         walkLength.setSliderStyle(juce::Slider::LinearHorizontal);
         walkLength.setTextBoxStyle(juce::Slider::TextBoxRight,false,44,22);
         addAndMakeVisible(walkLength);attach(walkLength,"walkLength");
-        power.setButtonText("ON");addAndMakeVisible(power);
+        power.setButtonText("Power");power.setComponentID("headerPower");power.setTooltip("Enable or bypass Skell Afar.");addAndMakeVisible(power);
         buttonAttachments.emplace_back(std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.parameters,"power",power));
         delayToggle.setTooltip("Remove the physical arrival delay so the voice stays on the beat.");
         delayToggle.setButtonText("BEAT ALIGNED");addAndMakeVisible(delayToggle);
@@ -153,10 +154,11 @@ public:
         };
         refreshPresetList(processor.editorState.getProperty("preset","NO PRESET").toString());
         prevPreset.setButtonText("<");nextPreset.setButtonText(">");
+        prevPreset.setComponentID("headerUtility");nextPreset.setComponentID("headerUtility");
         addAndMakeVisible(prevPreset);addAndMakeVisible(nextPreset);
         prevPreset.onClick=[this]{stepPreset(-1);};
         nextPreset.onClick=[this]{stepPreset(1);};
-        settings.setButtonText("SET");addAndMakeVisible(settings);
+        settings.setButtonText("Settings");settings.setTooltip("Interface size and settings");settings.setComponentID("headerSettings");addAndMakeVisible(settings);
         settings.onClick=[this]{
             juce::PopupMenu m;
             m.addItem(1,juce::String::fromUTF8("Small \xc2\xb7 75%"));m.addItem(2,juce::String::fromUTF8("Medium \xc2\xb7 100%"));
@@ -173,9 +175,9 @@ public:
                     }
                 });
         };
-        save.setButtonText("SAVE");addAndMakeVisible(save);
+        save.setButtonText("Save preset");save.setComponentID("headerSave");addAndMakeVisible(save);
         save.onClick=[this]{saveCurrentPreset();};
-        randomise.setButtonText("DICE");addAndMakeVisible(randomise);
+        randomise.setButtonText("Random preset");randomise.setComponentID("headerDice");addAndMakeVisible(randomise);
         randomise.onClick=[this]{const int ix=juce::Random::getSystemRandom().nextInt(static_cast<int>(factory.size()));
             presetList.setSelectedItemIndex(ix,juce::sendNotificationSync);};
         moreButton.setButtonText("MORE");addAndMakeVisible(moreButton);
@@ -241,30 +243,22 @@ public:
         g.fillAll(Theme::background);
         if(bg.isValid())g.drawImageAt(bg,0,0);
         {   // top bar: brushed-glass gradient, light on the upper edge, shadow cast onto the content below
-            juce::ColourGradient bar(juce::Colour(0xff1f262b),0.f,0.f,juce::Colour(0xff12171a),0.f,static_cast<float>(Theme::topBar),false);
+            juce::ColourGradient bar(juce::Colour(0xff202a25),0.f,0.f,juce::Colour(0xff101613),0.f,static_cast<float>(Theme::topBar),false);
             g.setGradientFill(bar);g.fillRect(0,0,getWidth(),Theme::topBar);
             g.setColour(juce::Colour(0x14ffffff));g.drawHorizontalLine(1,0.f,static_cast<float>(getWidth()));
             juce::ColourGradient cast(juce::Colour(0x66000000),0.f,static_cast<float>(Theme::topBar),juce::Colour(0x00000000),0.f,static_cast<float>(Theme::topBar+12),false);
             g.setGradientFill(cast);g.fillRect(0,Theme::topBar,getWidth(),12);
             g.setColour(Theme::line);g.drawHorizontalLine(Theme::topBar-1,0.f,static_cast<float>(getWidth()));
-            const juce::Rectangle<float> segs[2]={simple?juce::Rectangle<float>(20.f,54.f,1060.f,1.6f):juce::Rectangle<float>(318.f,54.f,474.f,1.6f),
-                                                  simple?juce::Rectangle<float>():juce::Rectangle<float>(825.f,54.f,247.f,1.6f)};
-            for(const auto& seg:segs) {
-                if(seg.getWidth()<1.f) continue;
-                g.setColour(Theme::green.withAlpha(.10f));g.fillRoundedRectangle(seg.expanded(0.f,2.f),2.f);
-                g.setColour(Theme::green.withAlpha(.65f));g.fillRoundedRectangle(seg,.8f);
-            }
+            // Quiet machined separators distinguish branding, presets and utility controls.
+            g.setColour(Theme::lineSoft);g.drawVerticalLine(238,12.f,43.f);
+            g.drawVerticalLine(701,12.f,43.f);g.drawVerticalLine(1009,12.f,43.f);
         }
-        {   // skull glow follows the output level
-            const float lv=std::clamp(processor.meterPeak.load(std::memory_order_relaxed),0.f,1.f);
-            juce::ColourGradient glow(Theme::green.withAlpha(.05f+.32f*lv),76.f,29.f,Theme::green.withAlpha(0.f),76.f,30.f,true);
-            g.setGradientFill(glow);g.fillEllipse(46.f,0.f,60.f,57.f);
-        }
-        if(logo.isValid())g.drawImage(logo,53,5,47,47,0,0,96,96);
-        g.setColour(Theme::bone);g.setFont(titleFont(21.f));
-        g.drawText("SKELL-AFAR",111,7,264,29,juce::Justification::centredLeft);
-        g.setColour(Theme::green.withAlpha(.8f));g.setFont(titleFont(8.5f));
-        g.drawText("FEEL THE DISTANCE",113,33,260,14,juce::Justification::centredLeft);
+        const auto brandFont=titleFont(24.f);g.setFont(brandFont);
+        const float split=juce::GlyphArrangement::getStringWidth(brandFont,"SKELL");
+        g.setColour(juce::Colours::white);g.drawSingleLineText("SKELL",64,28);
+        g.setColour(Theme::green);g.drawSingleLineText("AFAR",juce::roundToInt(64.f+split),28);
+        g.setColour(juce::Colours::white);g.setFont(titleFont(10.5f));
+        g.drawText("FEEL THE DISTANCE",65,33,166,14,juce::Justification::centredLeft);
         if(simple){paintSimple(g);return;}
         panel(g,{314.f,417.f,489.f,144.f});
         sectionTitle(g,"EFFORT",327.f,422.f,200.f);
@@ -325,14 +319,14 @@ public:
         }
         panel(g,{314.f,575.f,774.f,115.f});
         g.setColour(Theme::lineSoft);g.drawVerticalLine(414,586.f,679.f);g.drawVerticalLine(818,586.f,679.f);   // group dividers
-        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(9.5f)));
+        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(11.f)));
         g.drawText("MIC DEVICE",829,583,112,14,juce::Justification::centredLeft);
         g.drawText("RECORDED AS",955,583,116,14,juce::Justification::centredLeft);
         const float texture=processor.parameters.getRawParameterValue("throatTexture")->load();
         const juce::String textureStage=texture<.16f?"CLEAN":texture<.50f?"AIRY":texture<.83f?"RASPY":"GRITTY";
         g.setColour(Theme::greenLight);g.setFont(titleFont(10.f));
-        g.drawText("THROAT TEXTURE",322,581,86,13,juce::Justification::centred);
-        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(9.f)));
+        g.drawText("THROAT TEXTURE",319,581,94,13,juce::Justification::centred);
+        g.setColour(Theme::muted);g.setFont(juce::Font(juce::FontOptions(10.5f)));
         g.drawText(textureStage,329,672,71,13,juce::Justification::centred);
         // The macro's four landmarks are intentionally printed on the control,
         // rather than adding four more knobs to a crowded bottom strip.
@@ -344,22 +338,23 @@ public:
         }
     }
     void resized() override {
-        settings.setBounds(10,12,37,30);
-        modeSwitch.setBounds(294,15,90,26);
-        prevPreset.setBounds(388,13,24,28);
-        presetList.setBounds(416,13,218,28);
-        nextPreset.setBounds(638,13,24,28);
-        power.setBounds(1001,15,86,27);
+        graveyardEmblem.setBounds(10,4,48,48);
+        settings.setBounds(966,12,34,32);
+        modeSwitch.setBounds(250,15,90,26);
+        prevPreset.setBounds(353,12,29,32);
+        presetList.setBounds(386,12,273,32);
+        nextPreset.setBounds(663,12,29,32);
+        power.setBounds(1033,9,38,38);
+        save.setBounds(simple?880:714,12,38,32);
+        randomise.setBounds(simple?923:757,12,38,32);
         if(simple) {
             sceneView.setBounds(20,72,1060,402);
             strip.setBounds(20,484,1060,138);
             effort.setBounds(122,641,404,34);
             distance.setBounds(652,641,396,34);
-            randomise.setBounds(672,13,58,28);
             detail.setBounds(314,72,774,489);
             return;
         }
-        randomise.setBounds(736,13,55,28);
         browser.setBounds(afar::ui::Theme::browserX,afar::ui::Theme::browserY,afar::ui::Theme::browserW,afar::ui::Theme::browserH);
         sceneView.setBounds(320,72,480,332);
         scenePad.setBounds(820,72,260,260);
@@ -376,17 +371,18 @@ public:
         for(int i=0;i<8;++i){
             const int x=408+i*50;
             knobs[static_cast<std::size_t>(i)].setBounds(x,602,49,69);
-            knobLabels[static_cast<std::size_t>(i)].setBounds(x-6,672,61,12);
+            knobLabels[static_cast<std::size_t>(i)].setBounds(x,672,49,12);
         }
         mic.setBounds(828,600,112,27);
         recorded.setBounds(950,600,122,27);
-        moreButton.setBounds(858,13,78,28);
+        moreButton.setBounds(864,12,90,32);
         detail.setBounds(314,72,774,489);
-        save.setBounds(672,13,58,28);
-        toggleAB.setBounds(798,13,50,28);
+        toggleAB.setBounds(802,12,52,32);
     }
 private:
     void timerCallback() override {
+        if (isShowing()) graveyardEmblem.tick(juce::Time::getMillisecondCounterHiRes()*.001);
+        else graveyardEmblem.suspend();
         browser.setSelectedSpace(static_cast<int>(processor.parameters.getRawParameterValue("space")->load()));
         strip.setSelectedSpace(static_cast<int>(processor.parameters.getRawParameterValue("space")->load()));
         const auto& pv=processor.parameters;
@@ -397,7 +393,6 @@ private:
         if(t!=lastTexture){lastTexture=t;repaint(317,574,93,115);}
         const int ws=static_cast<int>(pv.getRawParameterValue("walkPath")->load())*2+(pv.getRawParameterValue("walkOn")->load()>.5f?1:0);
         if(ws!=lastWalkState){lastWalkState=ws;repaint(985,395,90,36);}
-        repaint(46,0,60,57);
     }
     void setSimple(bool wantSimple) {
         simple=wantSimple;
@@ -412,7 +407,7 @@ private:
                                 static_cast<juce::Component*>(&walkPath),static_cast<juce::Component*>(&walkLength),static_cast<juce::Component*>(&meters),
                                 static_cast<juce::Component*>(&delayToggle),static_cast<juce::Component*>(&muteAmbience),static_cast<juce::Component*>(&levelMatch),
                                 static_cast<juce::Component*>(&throatTexture),static_cast<juce::Component*>(&mic),static_cast<juce::Component*>(&recorded),
-                                static_cast<juce::Component*>(&save),static_cast<juce::Component*>(&toggleAB),static_cast<juce::Component*>(&moreButton)})
+                                static_cast<juce::Component*>(&toggleAB),static_cast<juce::Component*>(&moreButton)})
             c->setVisible(pro);
         for(auto& k:knobs) k.setVisible(pro);
         for(auto& l:knobLabels) l.setVisible(pro);
@@ -527,7 +522,7 @@ private:
     void loadUserPreset(const juce::File& file) {
         if(auto xml=juce::XmlDocument::parse(file)) {
             if(xml->hasTagName(processor.parameters.state.getType())) {
-                processor.parameters.replaceState(juce::ValueTree::fromXml(*xml));
+                processor.restoreParameterState(juce::ValueTree::fromXml(*xml));
                 processor.editorState.setProperty("preset",file.getFileNameWithoutExtension(),nullptr);
             }
         }
@@ -560,7 +555,8 @@ private:
     std::function<void(float)> onScale;
     std::function<void()> onShowTour;
     std::unique_ptr<afar::ui::AfarLookAndFeel> look;
-    juce::Image bg,logo;
+    juce::Image bg;
+    afar::ui::GraveyardEmblem graveyardEmblem;
     afar::ui::SpaceBrowser browser;
     afar::ui::SceneView sceneView;
     afar::ui::ScenePad scenePad;
@@ -606,10 +602,16 @@ SkellAfarAudioProcessorEditor::SkellAfarAudioProcessorEditor(SkellAfarAudioProce
     setSize(juce::roundToInt(afar::ui::Theme::designW*factor),juce::roundToInt(afar::ui::Theme::designH*factor));
 #if SKELL_AFAR_GUIDED_TOUR
     guidedTour=std::make_unique<skellcore::ui::GuidedTourController>(*this,"skell-afar-vst",1);
-    showGuidedTour(true);
+    startTimer(100); // First-run tour may only focus a visible, attached editor.
 #endif
 }
+void SkellAfarAudioProcessorEditor::timerCallback() {
+    if(!isShowing()) return;
+    stopTimer();
+    showGuidedTour(true);
+}
 SkellAfarAudioProcessorEditor::~SkellAfarAudioProcessorEditor(){
+    stopTimer();
 #if SKELL_AFAR_GUIDED_TOUR
     guidedTour.reset();
 #endif

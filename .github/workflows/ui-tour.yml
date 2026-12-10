@@ -33,20 +33,32 @@ jobs:
           python -m pip install pillow==12.3.0 numpy==2.3.5
           python tools/generate_assets.py
       - name: Configure real editor
-        run: cmake -S . -B build-tour -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKELL_AFAR_TOUR_SCREENSHOTS=ON
+        run: cmake -S . -B build-tour -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKELL_AFAR_TOUR_SCREENSHOTS=ON -DSKELL_AFAR_CUBIC_PROPAGATION=${{ github.event_name == 'pull_request' && github.head_ref == 'feature/spatial-cubic-propagation-r8' && 'ON' || 'OFF' }}
       - name: Build real editor renderer
         run: cmake --build build-tour --target SkellAfarTourScreenshots --parallel 2
+      - name: Verify idle feedback and processor contract on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          set -euo pipefail
+          runner=$(find build-tour -type f -name SkellAfarTourScreenshots -executable | head -n 1)
+          test -n "$runner"
+          xvfb-run -a -s '-screen 0 1920x1200x24' "$runner" --idle-feedback-only
       - name: Verify tutorial at three real window sizes
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         run: |
           set -euo pipefail
           runner=$(find build-tour -type f -name SkellAfarTourScreenshots -executable | head -n 1)
           test -n "$runner"
           xvfb-run -a -s '-screen 0 1920x1200x24' "$runner" --output ui-tour-screenshots
-          test "$(find ui-tour-screenshots -name '*.png' | wc -l)" -eq 9
+          test "$(find ui-tour-screenshots -maxdepth 1 -name '*.png' | wc -l)" -eq 6
+          test "$(find ui-tour-screenshots/simple-mode -name '*.png' | wc -l)" -eq 3
+          test "$(find ui-tour-screenshots/emblem -name 'frame-*.png' | wc -l)" -eq 91
+          test "$(find ui-tour-screenshots/emblem -name 'editor-*.png' | wc -l)" -eq 3
+          cmp -s ui-tour-screenshots/emblem/frame-000.png ui-tour-screenshots/emblem/frame-090.png
           test -s ui-tour-screenshots/simple-mode/default-simple.png
           ! cmp -s ui-tour-screenshots/default-normal.png ui-tour-screenshots/simple-mode/default-simple.png
       - uses: actions/upload-artifact@v6
-        if: always()
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
         with:
           name: SkellAfar-Real-JUCE-Guided-Tour
           path: ui-tour-screenshots/

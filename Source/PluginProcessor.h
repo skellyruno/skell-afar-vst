@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include "dsp/SceneDSP.h"
 #include "dsp/WalkMotion.h"
 
@@ -19,7 +20,8 @@ public:
     bool acceptsMidi() const override {return false;}
     bool producesMidi() const override {return false;}
     bool isMidiEffect() const override {return false;}
-    double getTailLengthSeconds() const override {return 7.0;}
+    // Largest factory RT60 is 6.8 s at 2x size, plus propagation/echo and ambience release.
+    double getTailLengthSeconds() const override {return 19.0;}
     int getNumPrograms() override {return 1;}
     int getCurrentProgram() override {return 0;}
     void setCurrentProgram(int) override {}
@@ -29,11 +31,15 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*,int) override;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    void restoreParameterState(juce::ValueTree state);
     juce::AudioProcessorValueTreeState parameters;
     // Non-automatable editor state and future custom scene documents.
     juce::ValueTree editorState {"EditorState"};
     std::atomic<float> meterPeak {0.f}, meterClarity {0.8f}, meterDrr {0.f};
     std::atomic<float> meterDistance {3.f}, meterEffort {.5f};
+    // Non-serialized display heartbeat. Incremented once at the end of each non-empty callback.
+    static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
+    std::atomic<std::uint32_t> meterBlockSequence {0};
 private:
     float get(const char* key) const noexcept { return parameters.getRawParameterValue(key)->load(); }
     afar::SceneDSP engine;

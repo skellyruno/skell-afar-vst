@@ -1,6 +1,7 @@
 #pragma once
 #include "Theme.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <utility>
@@ -88,6 +89,17 @@ inline void room(const Canvas& k,const Room& r) {
     k.polyGrad({{R0,T0},{R1,T1},{R1,B1},{R0,B0}},juce::ColourGradient(C::C(r.wall).brighter(.04f),R0,0.f,C::C(r.wall).darker(.60f),R1,0.f,false));
     k.polyGrad({{L0,B0},{R0,B0},{R1,B1},{L1,B1}},juce::ColourGradient(C::C(r.floorC).brighter(.10f),0.f,B0,C::C(r.floorC).darker(.50f),0.f,B1,false));
     k.polyGrad({{L1,T1},{R1,T1},{R1,B1},{L1,B1}},juce::ColourGradient(C::C(r.end).darker(.30f),W*.5f,(T1+B1)*.5f,C::C(r.end).darker(.80f),W*.5f,B1+4.f,true));
+    // Project small, irregular material marks onto the room planes. Their size
+    // diminishes toward the vanishing point, so texture does not flatten depth.
+    for(int i=0;i<380;++i){
+        const float p=C::rnd(i,61),q=C::rnd(i,62),u=1.f-p;
+        float l,rr,t,b;at(p,l,rr,t,b);
+        const bool right=(i%2)!=0;const float x=right?rr:l,y=C::lerp(t,b,q);
+        const float length=(2.f+W*.018f*C::rnd(i,63))*u;
+        const auto pigment=(i%3?juce::Colours::black:juce::Colours::white).withAlpha(.035f+.055f*u);
+        k.line(x,y,x+(right?-length:length),y-length*.27f,pigment,.6f+u*.35f);
+        const float fx=C::lerp(l,rr,q);k.line(fx,b,fx+length*.55f,b-length*.15f,pigment,.5f+u*.3f);
+    }
     k.glowAt(W*.5f,(T1+B1)*.5f,W*.30f,C::C(r.lightC),r.endGlow);
     k.glowAt(W*.5f,(T1+B1)*.5f,W*.46f,C::C(r.lightC),r.endGlow*.35f);   // bloom softens the edge of the far opening
     if(r.floorLines) for(int i=-6;i<=6;++i){   // floor seams converge on the vanishing point
@@ -180,20 +192,62 @@ inline void drawBackdrop(juce::Graphics& g,int scene,float W,float H) {
     case 5: { // GRAVEYARD: moonlit mist, bare trees, stones in depth
         sky(k,0xff050b11,0xff0e2420,0xff2a4a3e);stars(k,70,hz*.7f,.7f);
         k.glowAt(W*.16f,H*.20f,W*.34f,C::C(0xffa8e8c8),.55f);g.setColour(C::C(0xffe4f6dc).withAlpha(.96f));g.fillEllipse(W*.16f-17.f,H*.20f-17.f,34.f,34.f);
-        g.setColour(C::C(0xffb7d6b0).withAlpha(.5f));g.fillEllipse(W*.16f-8.f,H*.20f-6.f,9.f,9.f);g.fillEllipse(W*.16f+3.f,H*.20f+3.f,6.f,6.f);
+        // Lunar mare: deterministic low-contrast overlapping contours, not two cartoon craters.
+        {juce::Graphics::ScopedSaveState saved(g);juce::Path disc;disc.addEllipse(W*.16f-17.f,H*.20f-17.f,34.f,34.f);g.reduceClipRegion(disc);
+        for(int i=0;i<26;++i){const float x=W*.16f+(C::rnd(i,73)-.5f)*29.f,y=H*.20f+(C::rnd(i,74)-.5f)*29.f,sz=2.f+7.f*C::rnd(i,75);g.setColour(C::C(0xff91b5a0).withAlpha(.08f+.13f*C::rnd(i,76)));g.fillEllipse(x-sz*.5f,y-sz*.5f,sz,sz*.78f);}}
+        for(int i=0;i<7;++i){const float x=W*C::rnd(i,82),y=H*(.10f+.25f*C::rnd(i,83));k.glowAt(x,y,W*.13f,C::C(0xff9bbfb0),.022f);}
         k.ridge(hz-2.f,H*.06f,2,C::C(0xff0a1a17),.8f);
-        for(int t=0;t<3;++t){   // bare trees
-            const float x=W*(.30f+.30f*static_cast<float>(t))+C::rnd(t,1)*W*.08f,b=hz+2.f,h=H*(.32f-.04f*static_cast<float>(t));
-            g.setColour(C::C(0xff050c0b));g.drawLine(x,b,x,b-h,2.4f);
-            for(int br=0;br<6;++br){const float y=b-h*(.35f+.12f*static_cast<float>(br)),dx=(br%2?1.f:-1.f)*h*(.20f+.06f*C::rnd(br,t));g.drawLine(x,y,x+dx,y-h*.14f,1.4f);g.drawLine(x+dx,y-h*.14f,x+dx*1.4f,y-h*.28f,1.f);}}
-        ground(k,0xff060d0c,0xff112420);
-        for(int i=0;i<15;++i){   // headstones: dark faces, moon-side rim light
-            const float d=C::rnd(i,1),by=C::lerp(hz+H*.05f,H*.94f,d),sz=C::lerp(9.f,30.f,d),x=W*(.03f+.94f*C::rnd(i,2));
-            k.poly({{x,by},{x+sz,by},{x+sz,by-sz*1.1f},{x+sz*.5f,by-sz*1.4f},{x,by-sz*1.1f}},C::C(0xff0b1514));
-            k.line(x,by,x,by-sz*1.1f,juce::Colours::white.withAlpha(.18f),1.f);k.line(x,by-sz*1.1f,x+sz*.5f,by-sz*1.4f,juce::Colours::white.withAlpha(.22f),1.f);
+        // Deterministic branching silhouettes: asymmetrical taper, bark shadow and fine twigs.
+        for(int layer=0;layer<2;++layer)for(int t=0;t<(layer==0?8:4);++t){
+            const float x=W*(.04f+.92f*C::rnd(t+layer*17,13)),b=hz+2.f;
+            const float h=H*(layer==0?.15f+.12f*C::rnd(t,17):.27f+.23f*C::rnd(t,18));
+            const float lean=(C::rnd(t,19)-.5f)*h*.22f;
+            const auto bark=C::C(layer==0?0xff152722:0xff050a09);
+            const auto limb=[&](auto&& self,float x0,float y0,float len,float ang,float width,int depth,int seed)->void{
+                const float x1=x0+std::sin(ang)*len,y1=y0-std::cos(ang)*len;
+                const float bend=(C::rnd(seed,41)-.5f)*len*.24f;
+                juce::Path branch;branch.startNewSubPath(x0,y0);branch.quadraticTo((x0+x1)*.5f+bend,(y0+y1)*.5f,x1,y1);
+                g.setColour(bark);g.strokePath(branch,juce::PathStrokeType(std::max(.45f,width),juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+                if(depth<=0)return;
+                self(self,x1,y1,len*(.57f+.12f*C::rnd(seed,42)),ang-.34f-.48f*C::rnd(seed,43),width*.58f,depth-1,seed*2+1);
+                self(self,x1,y1,len*(.47f+.19f*C::rnd(seed,44)),ang+.35f+.44f*C::rnd(seed,45),width*.48f,depth-1,seed*2+2);
+            };
+            k.poly({{x-h*.055f,b},{x+h*.047f,b},{x+lean+h*.012f,b-h*.63f},{x+lean-h*.017f,b-h*.63f}},bark);
+            limb(limb,x+lean,b-h*.58f,h*.29f,lean/h, h*.035f,3,t+layer*29+1);
+            for(int j=0;j<3;++j){const float a=(j%2?-1.f:1.f)*(.64f+.25f*C::rnd(t+j,27));limb(limb,x+lean*(.5f+j*.15f),b-h*(.3f+j*.13f),h*.25f,a,h*.023f,2,t*7+j+9);}
+        }
+        // Earth rather than a wireframe floor. Distance guides belong to SceneView.
+        k.vgrad(hz-1.f,H,C::C(0xff192c24),C::C(0xff060b08));
+        for(int i=0;i<220;++i){const float d=C::rnd(i,81),x=W*C::rnd(i,82),y=C::lerp(hz,H,d*d);const float w=2.f+14.f*d;g.setColour(C::C(i%3?0xff3d5546:0xff030805).withAlpha(.03f+.12f*d));g.fillEllipse(x-w*.5f,y,w,1.f+2.f*d);}
+        for(int i=0;i<15;++i){   // far-to-near stone layers: avoid foreground objects being painted behind distant ones
+            const float d=(i+.25f+.5f*C::rnd(i,1))/15.f,by=C::lerp(hz+H*.05f,H*.94f,d),sz=C::lerp(9.f,30.f,d)*(.80f+.35f*C::rnd(i,8)),x=W*(.03f+.94f*C::rnd(i,2));
+            const float lean=(C::rnd(i,9)-.5f)*sz*.22f;
+            juce::Path stone;stone.startNewSubPath(x,by);stone.lineTo(x+lean,by-sz*.89f);
+            if(i%3==0){stone.lineTo(x+lean+sz*.20f,by-sz*1.10f);stone.lineTo(x+lean+sz*.80f,by-sz*1.10f);stone.lineTo(x+lean+sz,by-sz*.89f);}
+            else stone.cubicTo(x+lean,by-sz*1.46f,x+lean+sz,by-sz*1.46f,x+lean+sz,by-sz*.89f);
+            stone.lineTo(x+sz,by);stone.closeSubPath();
+            k.poly({{x+sz,by},{x+sz*1.20f,by-sz*.12f},{x+sz*1.20f,by-sz},{x+sz,by-sz*1.12f}},C::C(0xff080e0d));
+            juce::ColourGradient rock(C::C(0xff54635a).withAlpha(.75f),x,by-sz*1.4f,C::C(0xff111c18),x+sz,by,false);g.setGradientFill(rock);g.fillPath(stone);
+            // Fine weathering, constrained to the stone face. Cached with the scenery.
+            {juce::Graphics::ScopedSaveState saved(g);g.reduceClipRegion(stone);
+            for(int j=0;j<28;++j){const float px=x+sz*C::rnd(i*31+j,90),py=by-sz*1.35f*C::rnd(i*31+j,91),q=.35f+sz*.045f*C::rnd(i*31+j,92);g.setColour(C::C(j%3?0xff171f19:0xff9aab97).withAlpha(.06f+.13f*d));g.fillEllipse(px,py,q*1.3f,q);}}
+            g.setColour(C::C(0xff8b9e90).withAlpha(.18f));g.strokePath(stone,juce::PathStrokeType(.6f));
+            if(sz>19.f){for(int j=0;j<3;++j)k.line(x+sz*.25f,by-sz*(.6f-j*.12f),x+sz*.75f,by-sz*(.6f-j*.12f),C::C(0xff070e0a).withAlpha(.32f),.7f);}
+            g.setColour(juce::Colours::black.withAlpha(.22f));g.fillEllipse(x-sz*.16f,by-1.2f,sz*1.48f,sz*.22f);
+            k.line(x,by-sz*.1f,x,by-sz*.8f,juce::Colours::white.withAlpha(.14f),.7f);
             if(i%3==0){k.line(x+sz*.5f,by-sz*1.05f,x+sz*.5f,by-sz*.45f,juce::Colours::white.withAlpha(.12f),1.f);k.line(x+sz*.3f,by-sz*.8f,x+sz*.7f,by-sz*.8f,juce::Colours::white.withAlpha(.12f),1.f);}
             k.glowAt(x+sz*.5f,by,sz*1.4f,C::C(0xff000000),.30f);}
-        k.fog(hz+H*.05f,H*.13f,C::C(0xff8fd0b8),.16f);break; }
+        // Layered low fog and stone texture, cached rather than redrawn per frame.
+        for(int i=0;i<680;++i){const float x=W*C::rnd(i,31),d=C::rnd(i,32),y=C::lerp(hz+2.f,H,d);
+            k.line(x,y,x+1.f+5.f*d,y-.4f,C::C(0xff90ac98).withAlpha(.035f+.05f*d),.6f);}
+        for(int i=0;i<5;++i){const float y=hz+H*(.015f+.075f*i);
+            k.fog(y,H*(.055f+.016f*i),C::C(0xffa2c8b0),.045f+.025f*(4-i));}
+        // Irregular grasses anchor the foreground, with a restrained low mist behind.
+        for(int i=0;i<260;++i){const float d=.30f+.70f*C::rnd(i,85),x=W*C::rnd(i,86),y=C::lerp(hz,H,d*d),h=2.f+10.f*d*d;
+            const auto c=C::C(i%3?0xff0b150f:0xff263f30).withAlpha(.27f+.37f*d);
+            k.line(x,y,x+(C::rnd(i,87)-.5f)*h,y-h,c,.45f+.4f*d);
+        }
+        k.fog(hz+H*.05f,H*.13f,C::C(0xff8fd0b8),.15f);break; }
     case 6: { // FOREST: dusk, god rays, trunks in fog
         sky(k,0xff0a1a16,0xff1d3b2e,0xff6a9a72);k.glowAt(W*.28f,-H*.05f,W*.55f,C::C(0xffd8f0a8),.30f);k.rays(W*.28f,-4.f,.7f,H*1.1f,6,C::C(0xffe6f4b4),.10f,.35f);
         for(int layer=0;layer<3;++layer){   // far (pale) -> near (black)
@@ -323,6 +377,24 @@ inline void drawBackdrop(juce::Graphics& g,int scene,float W,float H) {
         k.fog(hz+H*.02f,H*.12f,C::C(0xffa8b8e8),.14f);break; }
     default: k.vgrad(0.f,H,C::C(0xff06100d),C::C(0xff0d1c16));break;
     }
-    k.vignette(.62f);
+    // Restrained film grain across all twenty cached environments.
+    for(int i=0;i<1400;++i){const float x=W*C::rnd(i,91),y=H*C::rnd(i,92);
+        g.setColour((i%2?juce::Colours::white:juce::Colours::black).withAlpha(.018f+.022f*C::rnd(i,93)));
+        g.fillRect(x,y,1.f,1.f);}
+    k.vignette(.48f);
+}
+// One immutable thumbnail cache shared by Simple and Pro; scene artwork is
+// rendered through the same native painter as the actual stage.
+inline juce::Image sceneCover(int scene) {
+    static const auto covers=[] {
+        std::array<juce::Image,20> images;
+        for(int i=0;i<20;++i){
+            auto& image=images[static_cast<std::size_t>(i)];
+            image=juce::Image(juce::Image::RGB,360,160,true);
+            juce::Graphics g(image);drawBackdrop(g,i,360.f,160.f);
+        }
+        return images;
+    }();
+    return covers[static_cast<std::size_t>(std::clamp(scene,0,19))];
 }
 }
