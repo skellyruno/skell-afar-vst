@@ -1,6 +1,7 @@
 // Actual Skell Afar JUCE editor; no mockup or audio-interface dependency.
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
+#include "../Source/ui/SceneView.h"
 #include <SkellCore/HeadlessUIRenderer.h>
 #include "../Source/ui/GraveyardEmblem.h"
 #include <cstdio>
@@ -84,7 +85,9 @@ static bool verifyProcessorContract() {
         for(int block:{0,1,31,127,512,257,512}) {
             juce::AudioBuffer<float> buffer(outputs,block);buffer.clear();
             if(offset==0&&block>0){buffer.setSample(0,0,.125f);if(inputs==2)buffer.setSample(1,0,-.0625f);}
+            const auto sequence=restored.meterBlockSequence.load();
             restored.processBlock(buffer,midi);
+            if(restored.meterBlockSequence.load()!=sequence+static_cast<std::uint32_t>(block>0))return false;
             for(int ch=0;ch<outputs;++ch)for(int i=0;i<block;++i) {
                 const float expected=offset+i==latency?(ch==1&&inputs==2?-.0625f:.125f):0.f;
                 if(!std::isfinite(buffer.getSample(ch,i))||std::abs(buffer.getSample(ch,i)-expected)>1.e-6f)return false;
@@ -97,10 +100,37 @@ static bool verifyProcessorContract() {
     return true;
 }
 
+// Real scene component with no processBlock calls: drag/automation writes APVTS,
+// and the stage must render that value instead of the unchanged audio meter.
+static bool verifyIdleSceneFeedback() {
+    SkellAfarAudioProcessor processor;
+    afar::ui::SceneView view(processor);
+    view.setSize(540, 340);
+    auto* distance=processor.parameters.getParameter("distance");
+    if(!distance)return false;
+    const float old=distance->getValue();
+    const auto initial=view.createComponentSnapshot(view.getLocalBounds(),true);
+    distance->setValueNotifyingHost(distance->convertTo0to1(48.f));
+    const auto updated=view.createComponentSnapshot(view.getLocalBounds(),true);
+    distance->setValueNotifyingHost(old);
+    const auto restored=view.createComponentSnapshot(view.getLocalBounds(),true);
+    if(!initial.isValid()||!updated.isValid()||!restored.isValid())return false;
+    bool changed=false;
+    for(int y=0;y<initial.getHeight();++y)for(int x=0;x<initial.getWidth();++x) {
+        const auto first=initial.getPixelAt(x,y);
+        changed=changed||first!=updated.getPixelAt(x,y);
+        if(first!=restored.getPixelAt(x,y))return false;
+    }
+    return changed && processor.meterBlockSequence.load()==0;
+}
+
 int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
     if(!verifyProcessorContract()) {std::fputs("Afar native processor contract FAILED\n",stderr);return 4;}
     if(argc>1&&juce::String(argv[1])=="--processor-only")return 0;
+    if(!verifyIdleSceneFeedback()) {std::fputs("Afar idle scene feedback FAILED\n",stderr);return 5;}
+    std::puts("PASS: real scene follows APVTS distance with zero host callbacks");
+    if(argc>1&&juce::String(argv[1])=="--idle-feedback-only")return 0;
     const auto path = juce::File::getCurrentWorkingDirectory().getChildFile(
         argc >= 3 && juce::String(argv[1])=="--output"
             ? juce::String::fromUTF8(argv[2]) : "ui-tour-screenshots");

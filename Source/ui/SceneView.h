@@ -1,6 +1,7 @@
 #pragma once
 #include "Theme.h"
 #include "Backdrops.h"
+#include "RecentAudioBlock.h"
 #include "../PluginProcessor.h"
 #include <algorithm>
 #include <cmath>
@@ -12,9 +13,14 @@ namespace afar::ui {
 // The per-scene backdrop is rendered once into a cached image at physical-pixel density.
 class SceneView final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
-    explicit SceneView(SkellAfarAudioProcessor& p):processor(p) {
+    explicit SceneView(SkellAfarAudioProcessor& p)
+        : processor(p),blocks(p.meterBlockSequence.load(std::memory_order_acquire)) {
         startTimerHz(30);setMouseCursor(juce::MouseCursor::DraggingHandCursor);
         setTooltip("Drag the skeleton: up/down moves it back and forward (distance), left/right turns it away (angle).");
+    }
+    void visibilityChanged() override {
+        blocks.reset(processor.meterBlockSequence.load(std::memory_order_acquire));
+        lastTick=-1.0;
     }
     void resized() override {backdropScene=-1;previousBackdrop={};sceneFade=1.f;}
     void paint(juce::Graphics& g) override {
@@ -52,11 +58,13 @@ public:
             g.fillEllipse(px-1.f,py-1.f,2.f*sp+1.f,2.f*sp+1.f);
         }
         const auto& pv=processor.parameters;
-        const float d=std::max(.05f,processor.meterDistance.load(std::memory_order_relaxed));
+        const bool live=blocks.isLive(processor.meterBlockSequence.load(std::memory_order_acquire),
+                                      juce::Time::getMillisecondCounterHiRes());
+        const float d=std::max(.05f,live?processor.meterDistance.load(std::memory_order_relaxed):pv.getRawParameterValue("distance")->load());
         const float dn=distanceNormalized(d);
         const float angle=std::clamp(pv.getRawParameterValue("angle")->load(),0.f,180.f);
         const float effort=std::clamp(pv.getRawParameterValue("effort")->load(),0.f,1.f);
-        const float level=std::clamp(processor.meterPeak.load(std::memory_order_relaxed),0.f,1.f);
+        const float level=live?std::clamp(processor.meterPeak.load(std::memory_order_relaxed),0.f,1.f):0.f;
         const float cx=art.getCentreX();
         // Subtle distance haze keeps the foreground and horizon separated.
         juce::ColourGradient haze(tint.withAlpha(.065f),cx,art.getY()+art.getHeight()*.43f,
@@ -314,26 +322,29 @@ private:
             if(sceneFade>=1.f) previousBackdrop={};
         }
         drift=std::fmod(drift+.004f*frames,1000.f);
-        pulsePhase=std::fmod(pulsePhase+(.016f+.025f*processor.meterEffort.load(std::memory_order_relaxed))*frames,1.f);
+        const auto& pv=processor.parameters;
+        const bool live=blocks.isLive(processor.meterBlockSequence.load(std::memory_order_acquire),now*1000.0);
+        const float pulseEffort=live?processor.meterEffort.load(std::memory_order_relaxed):pv.getRawParameterValue("effort")->load();
+        pulsePhase=std::fmod(pulsePhase+(.016f+.025f*pulseEffort)*frames,1.f);
         // walking: animate while the (smoothed) distance is actually changing
-        const float d=std::max(.05f,processor.meterDistance.load(std::memory_order_relaxed));
+        const float d=std::max(.05f,live?processor.meterDistance.load(std::memory_order_relaxed):pv.getRawParameterValue("distance")->load());
         const float relChange=std::abs(d-lastDistance)/std::max(.05f,lastDistance);
         lastDistance=d;
         moveAmt+=(1.f-std::pow(.85f,frames))*(std::clamp(relChange*60.f/std::max(.5f,frames),0.f,1.f)-moveAmt);
         walkPhase=std::fmod(walkPhase+moveAmt*.30f*frames,2.f*pi);
         breathPhase=std::fmod(breathPhase+.07f*frames,2.f*pi);
-        const auto& pv=processor.parameters;
         const int scene=static_cast<int>(pv.getRawParameterValue("space")->load());
         const float angle=pv.getRawParameterValue("angle")->load(),effort=pv.getRawParameterValue("effort")->load();
         const float size=pv.getRawParameterValue("size")->load(),drr=processor.meterDrr.load(std::memory_order_relaxed);
         const bool metaChanged=scene!=lastPaintScene||d!=lastPaintDistance||size!=lastPaintSize||std::abs(drr-lastPaintDrr)>=.05f;
-        const bool active=metaChanged||sceneFade<1.f||moveAmt>.015f||relChange>.0005f||processor.meterPeak.load(std::memory_order_relaxed)>.001f||angle!=lastAngle||effort!=lastEffort;
+        const bool active=metaChanged||sceneFade<1.f||moveAmt>.015f||relChange>.0005f||(live&&processor.meterPeak.load(std::memory_order_relaxed)>.001f)||angle!=lastAngle||effort!=lastEffort;
         lastAngle=angle;lastEffort=effort;
         // Full rate for motion/audio; idle stage draws only every second tick.
         if(metaChanged) {lastPaintScene=scene;lastPaintDistance=d;lastPaintSize=size;lastPaintDrr=drr;repaint();}
         else {idlePhase=!idlePhase;if(active||idlePhase) repaint(artArea().getSmallestIntegerContainer().expanded(1));}
     }
     SkellAfarAudioProcessor& processor;
+    RecentAudioBlock blocks;
     float pulsePhase=0.f,drift=0.f,lateralSign=1.f,lastDistance=3.f,moveAmt=0.f,walkPhase=0.f,breathPhase=0.f;
     juce::Image backdrop,previousBackdrop;
     float sceneFade=1.f;

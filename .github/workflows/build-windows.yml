@@ -89,6 +89,7 @@ jobs:
           strictness-level: 5
           pluginval-version: v2.0.0-beta3
       - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
         with:
           name: ${{ github.event_name == 'pull_request' && github.head_ref == 'feature/spatial-cubic-propagation-r8' && 'Skell-Afar-v060-ExperimentalCubic-Windows-VST3-Preview' || 'Skell-Afar-Windows-VST3-Preview' }}
           path: dist/

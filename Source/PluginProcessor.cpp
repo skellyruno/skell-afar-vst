@@ -172,6 +172,7 @@ void SkellAfarAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,juce
     meterDrr.store(engine.directReverb(),std::memory_order_relaxed);
     meterDistance.store(s.distance,std::memory_order_relaxed);
     meterEffort.store(s.effort,std::memory_order_relaxed);
+    meterBlockSequence.fetch_add(1,std::memory_order_release);
 }
 juce::AudioProcessorEditor* SkellAfarAudioProcessor::createEditor() {return new SkellAfarAudioProcessorEditor(*this);}
 void SkellAfarAudioProcessor::getStateInformation(juce::MemoryBlock& out) {

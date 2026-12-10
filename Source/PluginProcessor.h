@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include "dsp/SceneDSP.h"
 #include "dsp/WalkMotion.h"
 
@@ -36,6 +37,9 @@ public:
     juce::ValueTree editorState {"EditorState"};
     std::atomic<float> meterPeak {0.f}, meterClarity {0.8f}, meterDrr {0.f};
     std::atomic<float> meterDistance {3.f}, meterEffort {.5f};
+    // Non-serialized display heartbeat. Incremented once at the end of each non-empty callback.
+    static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
+    std::atomic<std::uint32_t> meterBlockSequence {0};
 private:
     float get(const char* key) const noexcept { return parameters.getRawParameterValue(key)->load(); }
     afar::SceneDSP engine;
